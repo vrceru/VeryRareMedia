@@ -185,6 +185,7 @@ export default function Header({
     if (startingPartyId) return;
 
     setStartingPartyId(item.id);
+    setPartyError(null);
     try {
       const targetId = await resolvePlaybackTarget(item.id, item.type);
       if (!targetId) throw new Error("Couldn't find a playable episode");
@@ -194,7 +195,10 @@ export default function Header({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ itemId: targetId }),
       });
-      if (!response.ok) throw new Error("Failed to create watch party");
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? "Failed to create watch party");
+      }
 
       const { roomCode } = (await response.json()) as { roomCode: string };
       const shareUrl = `${window.location.origin}/watch/${targetId}?party=${roomCode}`;
@@ -202,7 +206,8 @@ export default function Header({
 
       closePartyMenu();
       router.push(`/watch/${targetId}?party=${roomCode}`);
-    } catch {
+    } catch (error) {
+      setPartyError(error instanceof Error ? error.message : "Failed to create watch party");
       setStartingPartyId(null);
     }
   }
@@ -671,7 +676,10 @@ export default function Header({
             <div className="mb-3 flex rounded-full border border-white/10 bg-white/5 p-1">
               <button
                 type="button"
-                onClick={() => setPartyMode("start")}
+                onClick={() => {
+                  setPartyMode("start");
+                  setPartyError(null);
+                }}
                 className={`
                   flex-1
                   rounded-full
@@ -687,7 +695,10 @@ export default function Header({
               </button>
               <button
                 type="button"
-                onClick={() => setPartyMode("join")}
+                onClick={() => {
+                  setPartyMode("join");
+                  setPartyError(null);
+                }}
                 className={`
                   flex-1
                   rounded-full
@@ -780,6 +791,8 @@ export default function Header({
                       </button>
                     ))}
                 </div>
+
+                {partyError && <p className="mt-2 text-xs text-red-400">{partyError}</p>}
               </div>
             ) : (
               <form onSubmit={handleJoinParty} className="space-y-2">
