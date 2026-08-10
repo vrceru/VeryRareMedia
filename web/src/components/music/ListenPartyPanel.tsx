@@ -38,6 +38,9 @@ export default function ListenPartyPanel({
   }
 
   async function handleCopyLink() {
+    // navigator.clipboard is undefined outside secure contexts (e.g. plain
+    // http:// on a LAN IP, not just localhost/https) — feature-detect first.
+    if (!navigator.clipboard?.writeText) return;
     await navigator.clipboard.writeText(window.location.href).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);

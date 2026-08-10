@@ -118,6 +118,7 @@ export default function MediaDetailModal() {
   const pathname = usePathname();
   const router = useRouter();
   const [creatingParty, setCreatingParty] = useState(false);
+  const [partyError, setPartyError] = useState<string | null>(null);
   const [detail, setDetail] = useState<MediaItem | null>(null);
   const [seasons, setSeasons] = useState<MediaSeason[]>([]);
   const [loadingSeasons, setLoadingSeasons] = useState(false);
@@ -174,21 +175,33 @@ export default function MediaDetailModal() {
     if (!playTargetId || creatingParty) return;
 
     setCreatingParty(true);
+    setPartyError(null);
     try {
       const response = await fetch("/api/watch-party", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ itemId: playTargetId }),
       });
-      if (!response.ok) throw new Error("Failed to create watch party");
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? "Failed to create watch party");
+      }
 
       const { roomCode } = (await response.json()) as { roomCode: string };
-      const shareUrl = `${window.location.origin}/watch/${playTargetId}?party=${roomCode}`;
-      await navigator.clipboard.writeText(shareUrl).catch(() => {});
+
+      // Best-effort only: the Clipboard API is unavailable outside secure
+      // contexts (e.g. plain http:// on a LAN IP, not just localhost/https),
+      // where navigator.clipboard is undefined and would otherwise throw
+      // here and abort the redirect below over a copy that's just a nicety.
+      if (navigator.clipboard?.writeText) {
+        const shareUrl = `${window.location.origin}/watch/${playTargetId}?party=${roomCode}`;
+        await navigator.clipboard.writeText(shareUrl).catch(() => {});
+      }
 
       close();
       router.push(`/watch/${playTargetId}?party=${roomCode}&from=${encodeURIComponent(pathname)}`);
-    } catch {
+    } catch (error) {
+      setPartyError(error instanceof Error ? error.message : "Failed to create watch party");
       setCreatingParty(false);
     }
   }
@@ -563,6 +576,8 @@ export default function MediaDetailModal() {
                       {favorite ? "✓ In Watchlist" : "+ Watchlist"}
                     </button>
                   </div>
+
+                  {partyError && <p className="mt-3 text-xs text-red-400">{partyError}</p>}
 
                   {item.overview && (
                     <p className="mt-5 max-w-2xl text-sm leading-relaxed text-white/70">

@@ -38,8 +38,15 @@ export default function ListenPartyLauncher() {
       if (!response.ok) throw new Error("Failed to create listen party");
 
       const { roomCode } = (await response.json()) as { roomCode: string };
-      const shareUrl = `${window.location.origin}/home/music?party=${roomCode}`;
-      await navigator.clipboard.writeText(shareUrl).catch(() => {});
+
+      // Best-effort only: the Clipboard API is unavailable outside secure
+      // contexts (e.g. plain http:// on a LAN IP, not just localhost/https),
+      // where navigator.clipboard is undefined and would otherwise throw
+      // here and abort the redirect below over a copy that's just a nicety.
+      if (navigator.clipboard?.writeText) {
+        const shareUrl = `${window.location.origin}/home/music?party=${roomCode}`;
+        await navigator.clipboard.writeText(shareUrl).catch(() => {});
+      }
       close();
       router.push(`/home/music?party=${roomCode}`);
     } catch {
