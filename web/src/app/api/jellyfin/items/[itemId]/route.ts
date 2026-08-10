@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireSession, unauthorized } from "@/lib/auth/requireSession";
-import { getItem, getSeasons, getEpisodes } from "@/lib/jellyfin/client";
+import { getItem } from "@/lib/jellyfin/client";
 import { jellyfinErrorResponse } from "@/lib/jellyfin/routeErrors";
-import { mapItem, mapEpisode, resolveDefaultEpisodeId, type MediaSeason } from "@/lib/jellyfin/mappers";
+import { mapItem, resolveDefaultEpisodeId, type MediaSeason } from "@/lib/jellyfin/mappers";
+import { getSeriesSeasons } from "@/lib/jellyfin/seasons";
 
 export async function GET(
   _request: Request,
@@ -20,28 +21,7 @@ export async function GET(
     let seasons: MediaSeason[] | undefined;
 
     if (item.Type === "Series") {
-      const seasonItems = await getSeasons(session.jellyfinUserId, session.jellyfinAccessToken, itemId);
-
-      seasons = await Promise.all(
-        seasonItems
-          .filter((season) => season.IndexNumber !== undefined)
-          .sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0))
-          .map(async (season) => {
-            const episodeItems = await getEpisodes(
-              session.jellyfinUserId,
-              session.jellyfinAccessToken,
-              itemId,
-              season.Id
-            );
-
-            return {
-              number: season.IndexNumber ?? 0,
-              episodes: episodeItems
-                .sort((a, b) => (a.IndexNumber ?? 0) - (b.IndexNumber ?? 0))
-                .map(mapEpisode),
-            };
-          })
-      );
+      seasons = await getSeriesSeasons(session.jellyfinUserId, session.jellyfinAccessToken, itemId);
     }
 
     const defaultEpisodeId = seasons ? resolveDefaultEpisodeId(seasons) : undefined;

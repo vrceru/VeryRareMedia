@@ -6,7 +6,9 @@ import { useSearchParams } from "next/navigation";
 import { useJellyfinPlayer } from "@/lib/hooks/useJellyfinPlayer";
 import { useWatchParty } from "@/lib/hooks/useWatchParty";
 import WatchPartyPanel from "@/components/media/player/WatchPartyPanel";
-import type { AudioTrackOption } from "@/lib/playback";
+import type { AudioTrackOption, IntroWindow } from "@/lib/playback";
+
+const SEEK_STEP_SECONDS = 10;
 
 interface VideoPlayerProps {
   itemId: string;
@@ -15,6 +17,9 @@ interface VideoPlayerProps {
   backHref: string;
   startPositionSeconds?: number;
   currentUserId: string;
+  introWindow?: IntroWindow | null;
+  previousEpisodeId?: string | null;
+  nextEpisodeId?: string | null;
 }
 
 function AudioTrackMenu({
@@ -127,6 +132,49 @@ function AudioTrackMenu({
   );
 }
 
+function HeaderIconButton({
+  href,
+  onClick,
+  label,
+  children,
+}: {
+  href?: string;
+  onClick?: () => void;
+  label: string;
+  children: React.ReactNode;
+}) {
+  const className = `
+    flex
+    h-9
+    w-9
+    shrink-0
+    items-center
+    justify-center
+    rounded-full
+    border
+    border-white/10
+    bg-white/5
+    text-white/70
+    transition
+    hover:border-[#D4AF37]/50
+    hover:text-white
+  `;
+
+  if (href) {
+    return (
+      <Link href={href} aria-label={label} title={label} className={className}>
+        {children}
+      </Link>
+    );
+  }
+
+  return (
+    <button onClick={onClick} aria-label={label} title={label} className={className}>
+      {children}
+    </button>
+  );
+}
+
 export default function VideoPlayer({
   itemId,
   title,
@@ -134,6 +182,9 @@ export default function VideoPlayer({
   backHref,
   startPositionSeconds = 0,
   currentUserId,
+  introWindow = null,
+  previousEpisodeId = null,
+  nextEpisodeId = null,
 }: VideoPlayerProps) {
   const roomCode = useSearchParams().get("party");
   const {
@@ -157,40 +208,89 @@ export default function VideoPlayer({
     seekTo,
   });
 
+  const [showSkipIntro, setShowSkipIntro] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !introWindow) return;
+
+    function onTimeUpdate() {
+      const current = video!.currentTime;
+      setShowSkipIntro(current >= introWindow!.startSeconds && current < introWindow!.endSeconds);
+    }
+
+    video.addEventListener("timeupdate", onTimeUpdate);
+    return () => video.removeEventListener("timeupdate", onTimeUpdate);
+  }, [videoRef, introWindow]);
+
+  function skipIntro() {
+    if (introWindow) seekTo(introWindow.endSeconds);
+    setShowSkipIntro(false);
+  }
+
+  function seekBy(deltaSeconds: number) {
+    const video = videoRef.current;
+    if (!video) return;
+    seekTo(video.currentTime + deltaSeconds);
+  }
+
+  const episodeQuery = `?from=${encodeURIComponent(backHref)}`;
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black">
       <header className="flex items-center gap-4 border-b border-white/10 px-6 py-4">
-        <Link
-          href={backHref}
-          className="
-            flex
-            h-9
-            w-9
-            shrink-0
-            items-center
-            justify-center
-            rounded-full
-            border
-            border-white/10
-            bg-white/5
-            text-white/70
-            transition
-            hover:border-[#D4AF37]/50
-            hover:text-white
-          "
-          aria-label="Back"
-        >
+        <HeaderIconButton href={backHref} label="Back">
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2}>
             <path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-        </Link>
+        </HeaderIconButton>
 
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-semibold text-white">{title}</h1>
           {subtitle && <p className="truncate text-xs text-white/50">{subtitle}</p>}
         </div>
 
-        <AudioTrackMenu tracks={audioTracks} selectedIndex={selectedAudioIndex} onSelect={switchAudioTrack} />
+        <div className="flex shrink-0 items-center gap-2">
+          {previousEpisodeId && (
+            <HeaderIconButton href={`/watch/${previousEpisodeId}${episodeQuery}`} label="Previous episode">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path d="M19 20 9 12l10-8v16Z" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M5 19V5" strokeLinecap="round" />
+              </svg>
+            </HeaderIconButton>
+          )}
+
+          <HeaderIconButton onClick={() => seekBy(-SEEK_STEP_SECONDS)} label={`Back ${SEEK_STEP_SECONDS}s`}>
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+              <path
+                d="M9 5 4 9.5 9 14M4 9.5h9a6 6 0 1 1 0 12H8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </HeaderIconButton>
+
+          <HeaderIconButton onClick={() => seekBy(SEEK_STEP_SECONDS)} label={`Forward ${SEEK_STEP_SECONDS}s`}>
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+              <path
+                d="m15 5 5 4.5-5 4.5M20 9.5h-9a6 6 0 1 0 0 12h5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </HeaderIconButton>
+
+          {nextEpisodeId && (
+            <HeaderIconButton href={`/watch/${nextEpisodeId}${episodeQuery}`} label="Next episode">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path d="M5 20l10-8L5 4v16Z" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M19 19V5" strokeLinecap="round" />
+              </svg>
+            </HeaderIconButton>
+          )}
+
+          <AudioTrackMenu tracks={audioTracks} selectedIndex={selectedAudioIndex} onSelect={switchAudioTrack} />
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -231,6 +331,31 @@ export default function VideoPlayer({
                 Go back
               </Link>
             </div>
+          )}
+
+          {status === "ready" && showSkipIntro && (
+            <button
+              onClick={skipIntro}
+              className="
+                absolute
+                bottom-20
+                right-6
+                rounded-full
+                border
+                border-[#D4AF37]/50
+                bg-black/80
+                px-5
+                py-2.5
+                text-sm
+                font-semibold
+                text-white
+                backdrop-blur-md
+                transition
+                hover:bg-black/95
+              "
+            >
+              Skip Intro
+            </button>
           )}
         </div>
 

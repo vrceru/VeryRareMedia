@@ -55,6 +55,24 @@ export function resolveDefaultEpisodeId(seasons: MediaSeason[]): string | undefi
   return seasons[0]?.episodes[0]?.id;
 }
 
+// Flattens every season's episodes into one globally-ordered list (seasons
+// are already sorted by number, episodes within them by number) so "next
+// episode" can cross a season boundary without special-casing it.
+export function findAdjacentEpisodeIds(
+  seasons: MediaSeason[],
+  currentEpisodeId: string
+): { previousEpisodeId: string | null; nextEpisodeId: string | null } {
+  const flat = seasons.flatMap((season) => season.episodes);
+  const index = flat.findIndex((episode) => episode.id === currentEpisodeId);
+
+  if (index === -1) return { previousEpisodeId: null, nextEpisodeId: null };
+
+  return {
+    previousEpisodeId: flat[index - 1]?.id ?? null,
+    nextEpisodeId: flat[index + 1]?.id ?? null,
+  };
+}
+
 const BROWSABLE_COLLECTION_TYPES = new Set(["movies", "tvshows"]);
 
 export function isBrowsableLibrary(view: JellyfinLibraryView): boolean {

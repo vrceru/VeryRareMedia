@@ -158,6 +158,11 @@ export interface JellyfinUserData {
   IsFavorite?: boolean;
 }
 
+export interface JellyfinChapter {
+  StartPositionTicks: number;
+  Name?: string;
+}
+
 export interface JellyfinItem {
   Id: string;
   Name: string;
@@ -171,6 +176,7 @@ export interface JellyfinItem {
   Studios?: { Name: string }[];
   Tags?: string[];
   CommunityRating?: number;
+  Chapters?: JellyfinChapter[];
   // Jellyfin's Rotten Tomatoes field. Populated only when a metadata provider
   // matched the item — a library the server never scraped leaves it undefined.
   CriticRating?: number;
@@ -396,7 +402,8 @@ export async function getItem(
   accessToken: string,
   itemId: string
 ): Promise<JellyfinItem> {
-  const response = await jellyfinFetch(`/Users/${userId}/Items/${itemId}`, {
+  // Chapters aren't included by default — needed for skip-intro detection.
+  const response = await jellyfinFetch(`/Users/${userId}/Items/${itemId}?Fields=Chapters`, {
     headers: authHeaders(accessToken),
   });
 

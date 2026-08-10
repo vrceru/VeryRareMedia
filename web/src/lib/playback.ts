@@ -34,6 +34,35 @@ export function secondsToTicks(seconds: number): number {
   return Math.max(0, Math.round(seconds * TICKS_PER_SECOND));
 }
 
+export interface IntroWindow {
+  startSeconds: number;
+  endSeconds: number;
+}
+
+const INTRO_CHAPTER_NAME_PATTERN = /\b(intro|opening|op)\b/i;
+
+// Vanilla Jellyfin has no automatic intro-detection (that's a third-party
+// plugin) — this only recognizes an explicitly named chapter in the file's
+// own embedded metadata (common for anime rips: "Intro"/"Opening"/"OP"). A
+// matched chapter with no following chapter has no defined end point, so it
+// isn't offered rather than guessing where the intro actually stops.
+export function findIntroWindow(
+  chapters: { StartPositionTicks: number; Name?: string }[] | undefined
+): IntroWindow | null {
+  if (!chapters || chapters.length === 0) return null;
+
+  const introIndex = chapters.findIndex((chapter) => chapter.Name && INTRO_CHAPTER_NAME_PATTERN.test(chapter.Name));
+  if (introIndex === -1) return null;
+
+  const next = chapters[introIndex + 1];
+  if (!next) return null;
+
+  return {
+    startSeconds: chapters[introIndex].StartPositionTicks / TICKS_PER_SECOND,
+    endSeconds: next.StartPositionTicks / TICKS_PER_SECOND,
+  };
+}
+
 export type PlaybackReportEvent = "start" | "progress" | "stop";
 
 // Fire-and-forget: a dropped progress report costs an accurate resume position,

@@ -3,9 +3,10 @@ import { redirect } from "next/navigation";
 import VideoPlayer from "@/components/media/player/VideoPlayer";
 import { getSession, SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { getItem } from "@/lib/jellyfin/client";
-import { mapItem } from "@/lib/jellyfin/mappers";
+import { findAdjacentEpisodeIds, mapItem } from "@/lib/jellyfin/mappers";
+import { getSeriesSeasons } from "@/lib/jellyfin/seasons";
 import { logServerError } from "@/lib/logger";
-import { TICKS_PER_SECOND } from "@/lib/playback";
+import { findIntroWindow, TICKS_PER_SECOND, type IntroWindow } from "@/lib/playback";
 
 // Deliberately outside the /home layout: playback is full-screen, so loading the
 // sidebar's library list behind it would be wasted work.
@@ -33,6 +34,9 @@ export default async function WatchPage({
   let title = "Now playing";
   let subtitle: string | undefined;
   let startPositionSeconds = 0;
+  let introWindow: IntroWindow | null = null;
+  let previousEpisodeId: string | null = null;
+  let nextEpisodeId: string | null = null;
 
   try {
     const raw = await getItem(session.jellyfinUserId, session.jellyfinAccessToken, itemId);
@@ -47,6 +51,15 @@ export default async function WatchPage({
     startPositionSeconds = Math.floor(
       (raw.UserData?.PlaybackPositionTicks ?? 0) / TICKS_PER_SECOND
     );
+
+    introWindow = findIntroWindow(raw.Chapters);
+
+    if (item.type === "Episode" && item.seriesId) {
+      const seasons = await getSeriesSeasons(session.jellyfinUserId, session.jellyfinAccessToken, item.seriesId);
+      const adjacent = findAdjacentEpisodeIds(seasons, itemId);
+      previousEpisodeId = adjacent.previousEpisodeId;
+      nextEpisodeId = adjacent.nextEpisodeId;
+    }
   } catch (error) {
     // A missing title is cosmetic — the player can still negotiate the stream.
     logServerError(`watch: ${itemId}`, error);
@@ -60,6 +73,9 @@ export default async function WatchPage({
       backHref={backHref}
       startPositionSeconds={startPositionSeconds}
       currentUserId={session.jellyfinUserId}
+      introWindow={introWindow}
+      previousEpisodeId={previousEpisodeId}
+      nextEpisodeId={nextEpisodeId}
     />
   );
 }

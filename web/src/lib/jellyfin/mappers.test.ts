@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isBrowsableLibrary, primaryItemTypeFor, resolveDefaultEpisodeId } from "@/lib/jellyfin/mappers";
+import {
+  findAdjacentEpisodeIds,
+  isBrowsableLibrary,
+  primaryItemTypeFor,
+  resolveDefaultEpisodeId,
+} from "@/lib/jellyfin/mappers";
 import type { MediaSeason } from "@/lib/jellyfin/mappers";
 import type { JellyfinLibraryView } from "@/lib/jellyfin/client";
 
@@ -28,6 +33,39 @@ describe("resolveDefaultEpisodeId", () => {
   it("returns undefined for a series with no episodes at all", () => {
     expect(resolveDefaultEpisodeId([])).toBeUndefined();
     expect(resolveDefaultEpisodeId([{ number: 1, episodes: [] }])).toBeUndefined();
+  });
+});
+
+describe("findAdjacentEpisodeIds", () => {
+  const seasons: MediaSeason[] = [
+    { number: 1, episodes: [episode("s1e1", true), episode("s1e2", true)] },
+    { number: 2, episodes: [episode("s2e1", false), episode("s2e2", false)] },
+  ];
+
+  it("finds the previous/next episode within the same season", () => {
+    expect(findAdjacentEpisodeIds(seasons, "s1e2")).toEqual({
+      previousEpisodeId: "s1e1",
+      nextEpisodeId: "s2e1",
+    });
+  });
+
+  it("crosses a season boundary in either direction", () => {
+    expect(findAdjacentEpisodeIds(seasons, "s2e1")).toEqual({
+      previousEpisodeId: "s1e2",
+      nextEpisodeId: "s2e2",
+    });
+  });
+
+  it("returns null at the very start or end of the series", () => {
+    expect(findAdjacentEpisodeIds(seasons, "s1e1").previousEpisodeId).toBeNull();
+    expect(findAdjacentEpisodeIds(seasons, "s2e2").nextEpisodeId).toBeNull();
+  });
+
+  it("returns nulls for an episode id that isn't in the list", () => {
+    expect(findAdjacentEpisodeIds(seasons, "nope")).toEqual({
+      previousEpisodeId: null,
+      nextEpisodeId: null,
+    });
   });
 });
 
