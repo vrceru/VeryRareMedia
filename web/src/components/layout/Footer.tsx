@@ -36,6 +36,15 @@ const COLUMNS: FooterColumn[] = [
       { label: "Discord", href: "https://discord.gg/veryraresociety", external: true },
     ],
   },
+  {
+    heading: "About",
+    links: [
+      { label: "About", href: "/about" },
+      { label: "Contact", href: "/contact" },
+      { label: "Privacy Policy", href: "/privacy" },
+      { label: "Terms of Service", href: "/terms" },
+    ],
+  },
 ];
 
 function FooterAnchor({ link }: { link: FooterLink }) {
@@ -63,7 +72,7 @@ function FooterAnchor({ link }: { link: FooterLink }) {
 export default function Footer() {
   return (
     <footer className="border-t border-white/10 bg-black">
-      <div className="mx-auto grid max-w-7xl gap-10 px-6 py-14 sm:px-10 md:grid-cols-[1.5fr_repeat(3,1fr)]">
+      <div className="mx-auto grid max-w-7xl gap-10 px-6 py-14 sm:px-10 md:grid-cols-[1.3fr_repeat(4,1fr)]">
         <div>
           <p className="text-lg font-semibold tracking-tight text-white">
             VeryRare<span className="text-[#D4AF37]">Media</span>
