@@ -2,7 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import type Hls from "hls.js";
-import { reportPlaybackEvent, type AudioTrackOption, type PlaybackSource, type SubtitleTrackOption } from "@/lib/playback";
+import {
+  reportPlaybackEvent,
+  type AudioTrackOption,
+  type PlaybackSource,
+  type SubtitleTrackOption,
+  type TrickplayInfo,
+} from "@/lib/playback";
 
 const PROGRESS_INTERVAL_MS = 10_000;
 
@@ -17,9 +23,15 @@ interface TrackState {
   audioTracks: AudioTrackOption[];
   subtitleTracks: SubtitleTrackOption[];
   selectedAudioIndex: number | null;
+  trickplay: TrickplayInfo | null;
 }
 
-const EMPTY_TRACKS: TrackState = { audioTracks: [], subtitleTracks: [], selectedAudioIndex: null };
+const EMPTY_TRACKS: TrackState = {
+  audioTracks: [],
+  subtitleTracks: [],
+  selectedAudioIndex: null,
+  trickplay: null,
+};
 
 // Fire-and-forget: failing to release a tuner just leaves it held until
 // Jellyfin's own timeout reclaims it, never blocks the user leaving the page.
@@ -87,6 +99,7 @@ export function useJellyfinPlayer(itemId: string, startPositionSeconds = 0) {
           audioTracks: source.audioTracks,
           subtitleTracks: source.subtitleTracks,
           selectedAudioIndex: source.selectedAudioIndex,
+          trickplay: source.trickplay,
         });
       }
 

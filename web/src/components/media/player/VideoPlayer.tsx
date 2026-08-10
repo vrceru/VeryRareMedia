@@ -6,7 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { useJellyfinPlayer } from "@/lib/hooks/useJellyfinPlayer";
 import { useWatchParty } from "@/lib/hooks/useWatchParty";
 import WatchPartyPanel from "@/components/media/player/WatchPartyPanel";
-import type { AudioTrackOption, IntroWindow } from "@/lib/playback";
+import PlayerControls from "@/components/media/player/PlayerControls";
+import type { AudioTrackOption, IntroWindow, SubtitleTrackOption } from "@/lib/playback";
 
 const SEEK_STEP_SECONDS = 10;
 
@@ -132,6 +133,141 @@ function AudioTrackMenu({
   );
 }
 
+// Index into the `subtitleTracks` array (matches the render order of the
+// <track> children below, and so video.textTracks[i] one-to-one) rather than
+// the track's own Jellyfin stream index — null means "off."
+function SubtitleTrackMenu({
+  tracks,
+  selectedArrayIndex,
+  onSelect,
+}: {
+  tracks: SubtitleTrackOption[];
+  selectedArrayIndex: number | null;
+  onSelect: (arrayIndex: number | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handlePointerDown(event: MouseEvent) {
+      if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
+    }
+
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => document.removeEventListener("mousedown", handlePointerDown);
+  }, []);
+
+  if (tracks.length === 0) return null;
+
+  return (
+    <div ref={boxRef} className="relative shrink-0">
+      <button
+        onClick={() => setOpen((value) => !value)}
+        aria-label="Subtitles"
+        title="Subtitles"
+        aria-expanded={open}
+        className="
+          flex
+          h-9
+          w-9
+          shrink-0
+          items-center
+          justify-center
+          rounded-full
+          border
+          border-white/10
+          bg-white/5
+          text-white/70
+          transition
+          hover:border-[#D4AF37]/50
+          hover:text-white
+        "
+      >
+        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+          <rect x="3" y="6" width="18" height="12" rx="2" />
+          <path d="M7 14h3M12 14h5M7 10.5h10" strokeLinecap="round" />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          className="
+            absolute
+            right-0
+            top-11
+            z-10
+            w-52
+            rounded-2xl
+            border
+            border-white/10
+            bg-black/95
+            p-1.5
+            shadow-[0_20px_60px_rgba(0,0,0,0.6)]
+            backdrop-blur-2xl
+          "
+        >
+          <button
+            onClick={() => {
+              onSelect(null);
+              setOpen(false);
+            }}
+            className={`
+              flex
+              w-full
+              items-center
+              justify-between
+              gap-2
+              rounded-lg
+              px-3
+              py-2
+              text-left
+              text-xs
+              transition
+              ${
+                selectedArrayIndex === null
+                  ? "bg-[#D4AF37]/10 text-[#D4AF37]"
+                  : "text-white/70 hover:bg-white/5 hover:text-white"
+              }
+            `}
+          >
+            Off
+          </button>
+
+          {tracks.map((track, index) => (
+            <button
+              key={track.index}
+              onClick={() => {
+                onSelect(index);
+                setOpen(false);
+              }}
+              className={`
+                flex
+                w-full
+                items-center
+                justify-between
+                gap-2
+                rounded-lg
+                px-3
+                py-2
+                text-left
+                text-xs
+                transition
+                ${
+                  index === selectedArrayIndex
+                    ? "bg-[#D4AF37]/10 text-[#D4AF37]"
+                    : "text-white/70 hover:bg-white/5 hover:text-white"
+                }
+              `}
+            >
+              {track.title}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function HeaderIconButton({
   href,
   onClick,
@@ -194,11 +330,13 @@ export default function VideoPlayer({
     audioTracks,
     selectedAudioIndex,
     subtitleTracks,
+    trickplay,
     play,
     pause,
     seekTo,
     switchAudioTrack,
   } = useJellyfinPlayer(itemId, startPositionSeconds);
+  const playerContainerRef = useRef<HTMLDivElement>(null);
   const watchParty = useWatchParty({
     roomCode,
     playerReady: status === "ready",
@@ -209,6 +347,20 @@ export default function VideoPlayer({
   });
 
   const [showSkipIntro, setShowSkipIntro] = useState(false);
+  const [selectedSubtitleIndex, setSelectedSubtitleIndex] = useState<number | null>(null);
+
+  // The <track> elements below carry no built-in UI (that lived in the now-
+  // hidden native controls) — video.textTracks[i] lines up one-to-one with
+  // subtitleTracks[i] by render order, so this is the only way to actually
+  // turn a subtitle track on or off.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    for (let i = 0; i < video.textTracks.length; i += 1) {
+      video.textTracks[i].mode = i === selectedSubtitleIndex ? "showing" : "disabled";
+    }
+  }, [videoRef, selectedSubtitleIndex, subtitleTracks]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -289,23 +441,26 @@ export default function VideoPlayer({
             </HeaderIconButton>
           )}
 
+          <SubtitleTrackMenu
+            tracks={subtitleTracks}
+            selectedArrayIndex={selectedSubtitleIndex}
+            onSelect={setSelectedSubtitleIndex}
+          />
+
           <AudioTrackMenu tracks={audioTracks} selectedIndex={selectedAudioIndex} onSelect={switchAudioTrack} />
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <div className="relative flex min-w-0 flex-1 items-center justify-center">
+        <div ref={playerContainerRef} className="relative flex min-w-0 flex-1 items-center justify-center">
           {/* Kept mounted through every state — the hook attaches the stream to it. */}
           <video
             ref={videoRef}
-            controls
             autoPlay
             playsInline
+            onClick={() => (videoRef.current?.paused ? play() : pause())}
             className={`h-full w-full ${status === "ready" ? "" : "invisible"}`}
           >
-            {/* Browsers with native <video> controls show a built-in
-                subtitles/CC picker whenever multiple <track> children are
-                present — no custom UI needed for this one. */}
             {subtitleTracks.map((track) => (
               <track
                 key={track.index}
@@ -316,6 +471,10 @@ export default function VideoPlayer({
               />
             ))}
           </video>
+
+          {status === "ready" && (
+            <PlayerControls videoRef={videoRef} containerRef={playerContainerRef} trickplay={trickplay} />
+          )}
 
           {status === "loading" && (
             <p className="absolute text-sm text-white/50">Starting stream…</p>

@@ -163,6 +163,15 @@ export interface JellyfinChapter {
   Name?: string;
 }
 
+export interface JellyfinTrickplayInfo {
+  Width: number;
+  Height: number;
+  TileWidth: number;
+  TileHeight: number;
+  ThumbnailCount: number;
+  Interval: number;
+}
+
 export interface JellyfinItem {
   Id: string;
   Name: string;
@@ -177,6 +186,8 @@ export interface JellyfinItem {
   Tags?: string[];
   CommunityRating?: number;
   Chapters?: JellyfinChapter[];
+  /** Keyed by MediaSourceId, then by generated width (as a string). */
+  Trickplay?: Record<string, Record<string, JellyfinTrickplayInfo>>;
   // Jellyfin's Rotten Tomatoes field. Populated only when a metadata provider
   // matched the item — a library the server never scraped leaves it undefined.
   CriticRating?: number;
@@ -402,8 +413,9 @@ export async function getItem(
   accessToken: string,
   itemId: string
 ): Promise<JellyfinItem> {
-  // Chapters aren't included by default — needed for skip-intro detection.
-  const response = await jellyfinFetch(`/Users/${userId}/Items/${itemId}?Fields=Chapters`, {
+  // Chapters/Trickplay aren't included by default — needed for skip-intro
+  // detection and the scrub-preview thumbnails, respectively.
+  const response = await jellyfinFetch(`/Users/${userId}/Items/${itemId}?Fields=Chapters,Trickplay`, {
     headers: authHeaders(accessToken),
   });
 

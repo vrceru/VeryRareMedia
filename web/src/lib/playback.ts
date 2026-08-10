@@ -1,6 +1,8 @@
 // Shared playback contract between the negotiation route and the player UI.
 // Safe to import from client components — no server-only code here.
 
+import { proxiedStreamUrl } from "@/lib/jellyfin/streamProxy";
+
 export interface AudioTrackOption {
   index: number;
   language: string | null;
@@ -16,6 +18,54 @@ export interface SubtitleTrackOption {
   url: string;
 }
 
+export interface TrickplayInfo {
+  itemId: string;
+  mediaSourceId: string;
+  /** Width/height of a single thumbnail, in px. */
+  width: number;
+  height: number;
+  /** How many thumbnails are packed into one sprite-sheet image, per axis. */
+  tileWidth: number;
+  tileHeight: number;
+  thumbnailCount: number;
+  intervalMs: number;
+}
+
+export interface TrickplayFrame {
+  /** Proxied sprite-sheet image containing this frame — pass to a background-image. */
+  tileUrl: string;
+  /** Negative CSS background-position offsets that crop the sheet down to this one frame. */
+  backgroundPositionX: number;
+  backgroundPositionY: number;
+  width: number;
+  height: number;
+}
+
+// Trickplay images are packed into sprite sheets (tileWidth × tileHeight
+// thumbnails per sheet) rather than one file per timestamp — this maps a
+// timestamp to which sheet it's on and where within it, the same math
+// Jellyfin's own web client uses.
+export function trickplayFrameAt(info: TrickplayInfo, seconds: number): TrickplayFrame {
+  const tilesPerImage = Math.max(1, info.tileWidth * info.tileHeight);
+  const rawIndex = Math.floor((Math.max(0, seconds) * 1000) / info.intervalMs);
+  const thumbnailIndex = Math.max(0, Math.min(rawIndex, info.thumbnailCount - 1));
+  const tileImageIndex = Math.floor(thumbnailIndex / tilesPerImage);
+  const positionInTile = thumbnailIndex % tilesPerImage;
+  const col = positionInTile % info.tileWidth;
+  const row = Math.floor(positionInTile / info.tileWidth);
+
+  return {
+    tileUrl: proxiedStreamUrl(
+      `/Videos/${info.itemId}/Trickplay/${info.width}/${tileImageIndex}.jpg?mediaSourceId=${info.mediaSourceId}`
+    ),
+    // `|| 0` normalizes away -0 (col/row 0 would otherwise negate to -0).
+    backgroundPositionX: -(col * info.width) || 0,
+    backgroundPositionY: -(row * info.height) || 0,
+    width: info.width,
+    height: info.height,
+  };
+}
+
 export interface PlaybackSource {
   /** A same-origin proxy URL for local sources, or an external CDN URL for a direct-played remote source (e.g. an IPTV channel). */
   url: string;
@@ -26,6 +76,8 @@ export interface PlaybackSource {
   audioTracks: AudioTrackOption[];
   selectedAudioIndex: number | null;
   subtitleTracks: SubtitleTrackOption[];
+  /** Null when Trickplay hasn't been generated for this item yet. */
+  trickplay: TrickplayInfo | null;
 }
 
 export const TICKS_PER_SECOND = 10_000_000;

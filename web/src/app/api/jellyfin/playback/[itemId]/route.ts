@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireSession, unauthorized } from "@/lib/auth/requireSession";
-import { getPlaybackInfo, type JellyfinMediaSource, type JellyfinMediaStream } from "@/lib/jellyfin/client";
+import { getItem, getPlaybackInfo, type JellyfinItem, type JellyfinMediaSource, type JellyfinMediaStream } from "@/lib/jellyfin/client";
 import { jellyfinErrorResponse } from "@/lib/jellyfin/routeErrors";
 import { proxiedStreamUrl } from "@/lib/jellyfin/streamProxy";
-import type { AudioTrackOption, PlaybackSource, SubtitleTrackOption } from "@/lib/playback";
+import type { AudioTrackOption, PlaybackSource, SubtitleTrackOption, TrickplayInfo } from "@/lib/playback";
 
 // Jellyfin can convert these text-based formats to external WebVTT on
 // request; image/bitmap subtitle formats (PGS, VobSub) can't be converted
@@ -45,7 +45,34 @@ function buildTracks(
   return { audioTracks, subtitleTracks };
 }
 
-function sourceFor(itemId: string, source: JellyfinMediaSource, requestedAudioIndex?: number): PlaybackSource {
+// Null whenever Trickplay hasn't been (or hasn't finished being) generated
+// for this item — the scrub bar just skips the preview in that case.
+function buildTrickplayInfo(itemId: string, mediaSourceId: string, item: JellyfinItem | null): TrickplayInfo | null {
+  const perWidth = item?.Trickplay?.[mediaSourceId];
+  if (!perWidth) return null;
+
+  const width = Object.keys(perWidth)[0];
+  const info = width ? perWidth[width] : undefined;
+  if (!info) return null;
+
+  return {
+    itemId,
+    mediaSourceId,
+    width: info.Width,
+    height: info.Height,
+    tileWidth: info.TileWidth,
+    tileHeight: info.TileHeight,
+    thumbnailCount: info.ThumbnailCount,
+    intervalMs: info.Interval,
+  };
+}
+
+function sourceFor(
+  itemId: string,
+  source: JellyfinMediaSource,
+  requestedAudioIndex: number | undefined,
+  trickplay: TrickplayInfo | null
+): PlaybackSource {
   const { audioTracks, subtitleTracks } = buildTracks(itemId, source);
   const selectedAudioIndex = requestedAudioIndex ?? source.DefaultAudioStreamIndex ?? null;
 
@@ -57,6 +84,7 @@ function sourceFor(itemId: string, source: JellyfinMediaSource, requestedAudioIn
       audioTracks,
       selectedAudioIndex,
       subtitleTracks,
+      trickplay,
     };
   }
 
@@ -72,6 +100,7 @@ function sourceFor(itemId: string, source: JellyfinMediaSource, requestedAudioIn
       audioTracks,
       selectedAudioIndex,
       subtitleTracks,
+      trickplay,
     };
   }
 
@@ -87,6 +116,7 @@ function sourceFor(itemId: string, source: JellyfinMediaSource, requestedAudioIn
     audioTracks,
     selectedAudioIndex,
     subtitleTracks,
+    trickplay,
   };
 }
 
@@ -104,19 +134,21 @@ export async function GET(
   const audioStreamIndex = parsedAudioIndex !== undefined && Number.isFinite(parsedAudioIndex) ? parsedAudioIndex : undefined;
 
   try {
-    const info = await getPlaybackInfo(
-      session.jellyfinUserId,
-      session.jellyfinAccessToken,
-      itemId,
-      { audioStreamIndex }
-    );
+    const [info, item] = await Promise.all([
+      getPlaybackInfo(session.jellyfinUserId, session.jellyfinAccessToken, itemId, { audioStreamIndex }),
+      // Trickplay data lives on the item, not PlaybackInfo — missing/failed
+      // is fine, it just means no scrub preview for this item.
+      getItem(session.jellyfinUserId, session.jellyfinAccessToken, itemId).catch(() => null),
+    ]);
 
     const source = info.MediaSources?.[0];
     if (!source) {
       return NextResponse.json({ error: "This item has no playable source" }, { status: 404 });
     }
 
-    return NextResponse.json(sourceFor(itemId, source, audioStreamIndex));
+    const trickplay = buildTrickplayInfo(itemId, source.Id, item);
+
+    return NextResponse.json(sourceFor(itemId, source, audioStreamIndex, trickplay));
   } catch (error) {
     return jellyfinErrorResponse(`playback: ${itemId}`, error);
   }
