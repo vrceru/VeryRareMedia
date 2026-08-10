@@ -6,6 +6,7 @@ import {
   getRoomSnapshot,
   joinRoom,
   leaveRoom,
+  listActiveRooms,
   subscribeToRoom,
 } from "@/lib/watchParty/store";
 
@@ -125,6 +126,33 @@ describe("addChatMessage", () => {
     const message = addChatMessage(roomCode, ALICE, "hello there");
     expect(message?.message).toBe("hello there");
     expect(getRoomSnapshot(roomCode)?.chatLog).toHaveLength(1);
+  });
+});
+
+describe("listActiveRooms", () => {
+  it("excludes rooms with nobody in them, and rooms that don't exist at all", () => {
+    createRoom("item-lobby-empty");
+    const before = listActiveRooms();
+    expect(before.some((r) => r.itemId === "item-lobby-empty")).toBe(false);
+  });
+
+  it("lists a room once someone has actually joined it, with an accurate participant count", () => {
+    const { roomCode } = createRoom("item-lobby-1");
+    joinRoom(roomCode, ALICE);
+    joinRoom(roomCode, BOB);
+
+    const summary = listActiveRooms().find((r) => r.roomCode === roomCode);
+    expect(summary).toEqual(
+      expect.objectContaining({ roomCode, itemId: "item-lobby-1", participantCount: 2 })
+    );
+  });
+
+  it("drops a room from the list once its last participant leaves", () => {
+    const { roomCode } = createRoom("item-lobby-2");
+    joinRoom(roomCode, ALICE);
+    leaveRoom(roomCode, ALICE.jellyfinUserId);
+
+    expect(listActiveRooms().some((r) => r.roomCode === roomCode)).toBe(false);
   });
 });
 

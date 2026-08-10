@@ -14,6 +14,7 @@ import type {
   WatchPartyParticipant,
   WatchPartyPlaybackState,
   WatchPartyRoomSnapshot,
+  WatchPartyRoomSummary,
 } from "@/lib/watchParty/types";
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -119,6 +120,22 @@ export function createRoom(itemId: string): WatchPartyRoomSnapshot {
 export function getRoomSnapshot(roomCode: string): WatchPartyRoomSnapshot | null {
   const room = rooms.get(roomCode);
   return room ? toSnapshot(room) : null;
+}
+
+// For the lobby: every room with at least one participant currently in it,
+// newest first. A just-created, not-yet-joined room isn't "browsable" yet —
+// createRoom's caller joins immediately after via the same join flow anyone
+// else would use, so this naturally picks it up once that happens.
+export function listActiveRooms(): WatchPartyRoomSummary[] {
+  return Array.from(rooms.values())
+    .filter((room) => room.participants.size > 0)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((room) => ({
+      roomCode: room.roomCode,
+      itemId: room.itemId,
+      participantCount: room.participants.size,
+      createdAt: room.createdAt,
+    }));
 }
 
 export function joinRoom(

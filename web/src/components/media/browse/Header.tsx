@@ -12,6 +12,9 @@ import { useMediaModal } from "@/components/media/browse/MediaModalContext";
 import { resolvePlaybackTarget } from "@/lib/watchParty/resolvePlaybackTarget";
 import type { MediaItem } from "@/lib/jellyfin/mappers";
 import type { RealAlbum, RealArtist } from "@/lib/jellyfin/musicMappers";
+import type { WatchPartyRoomSummary } from "@/lib/watchParty/types";
+
+const ACTIVE_ROOMS_POLL_MS = 5000;
 
 interface SearchResults {
   items: MediaItem[];
@@ -59,6 +62,52 @@ function PartyResultArt({ itemId, title }: { itemId: string; title: string }) {
   );
 }
 
+function RoomListItem({ room, onJoin }: { room: WatchPartyRoomSummary; onJoin: (room: WatchPartyRoomSummary) => void }) {
+  const [title, setTitle] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetch(`/api/jellyfin/items/${room.itemId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { item: MediaItem } | null) => {
+        if (!cancelled && data) setTitle(data.item.title);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [room.itemId]);
+
+  return (
+    <button
+      onClick={() => onJoin(room)}
+      className="
+        flex
+        w-full
+        items-center
+        gap-2
+        rounded-lg
+        px-2
+        py-1.5
+        text-left
+        transition
+        hover:bg-white/5
+      "
+    >
+      <PartyResultArt itemId={room.itemId} title={title ?? ""} />
+
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-xs font-medium text-white">{title ?? "Loading…"}</p>
+        <p className="truncate text-[10px] text-white/40">
+          {room.participantCount} {room.participantCount === 1 ? "person" : "people"} watching
+        </p>
+      </div>
+    </button>
+  );
+}
+
 interface HeaderProps {
   query: string;
   onQueryChange: (value: string) => void;
@@ -91,6 +140,8 @@ export default function Header({
   const [partySearchResults, setPartySearchResults] = useState<MediaItem[]>([]);
   const [partySearching, setPartySearching] = useState(false);
   const [startingPartyId, setStartingPartyId] = useState<string | null>(null);
+  const [activeRooms, setActiveRooms] = useState<WatchPartyRoomSummary[]>([]);
+  const [loadingRooms, setLoadingRooms] = useState(false);
   const partyBoxRef = useRef<HTMLDivElement>(null);
 
   const trimmedQuery = query.trim();
@@ -172,6 +223,44 @@ export default function Header({
 
     return () => clearTimeout(timeout);
   }, [partyQuery, partyMenuOpen, partyMode]);
+
+  const roomsListShown = partyMenuOpen && partyMode === "join";
+  const [wasRoomsListShown, setWasRoomsListShown] = useState(roomsListShown);
+  if (roomsListShown !== wasRoomsListShown) {
+    setWasRoomsListShown(roomsListShown);
+    if (roomsListShown) setLoadingRooms(true);
+  }
+
+  useEffect(() => {
+    if (!roomsListShown) return;
+
+    let cancelled = false;
+
+    function loadRooms() {
+      fetch("/api/watch-party")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { rooms: WatchPartyRoomSummary[] } | null) => {
+          if (!cancelled && data) setActiveRooms(data.rooms);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setLoadingRooms(false);
+        });
+    }
+
+    loadRooms();
+    const interval = setInterval(loadRooms, ACTIVE_ROOMS_POLL_MS);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [roomsListShown]);
+
+  function handleJoinRoom(room: WatchPartyRoomSummary) {
+    closePartyMenu();
+    router.push(`/watch/${room.itemId}?party=${room.roomCode}`);
+  }
 
   function closePartyMenu() {
     setPartyMenuOpen(false);
@@ -802,7 +891,24 @@ export default function Header({
                 {partyError && <p className="mt-2 text-xs text-red-400">{partyError}</p>}
               </div>
             ) : (
-              <form onSubmit={handleJoinParty} className="space-y-2">
+              <div className="space-y-3">
+                <div className="max-h-40 space-y-1 overflow-y-auto">
+                  {loadingRooms && activeRooms.length === 0 && (
+                    <p className="px-1 py-2 text-xs text-white/40">Looking for active rooms…</p>
+                  )}
+
+                  {!loadingRooms && activeRooms.length === 0 && (
+                    <p className="px-1 py-2 text-xs text-white/30">No active rooms right now.</p>
+                  )}
+
+                  {activeRooms.map((room) => (
+                    <RoomListItem key={room.roomCode} room={room} onJoin={handleJoinRoom} />
+                  ))}
+                </div>
+
+                <div className="h-px bg-white/10" />
+
+                <form onSubmit={handleJoinParty} className="space-y-2">
                 <input
                   type="text"
                   value={partyCode}
@@ -810,7 +916,7 @@ export default function Header({
                     setPartyCode(event.target.value);
                     setPartyError(null);
                   }}
-                  placeholder="Enter a party code"
+                  placeholder="Or enter a party code"
                   maxLength={6}
                   autoCapitalize="characters"
                   className="
@@ -855,7 +961,8 @@ export default function Header({
                 >
                   {joiningParty ? "Joining…" : "Join"}
                 </button>
-              </form>
+                </form>
+              </div>
             )}
           </div>
         )}

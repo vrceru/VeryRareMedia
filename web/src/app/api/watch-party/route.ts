@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
 import { requireSession, unauthorized } from "@/lib/auth/requireSession";
 import { checkPartyCreateRateLimit } from "@/lib/auth/partyRateLimit";
-import { createRoom } from "@/lib/watchParty/store";
+import { createRoom, listActiveRooms } from "@/lib/watchParty/store";
 
 export const runtime = "nodejs";
+
+export async function GET() {
+  const session = await requireSession();
+  if (!session) return unauthorized();
+
+  return NextResponse.json({ rooms: listActiveRooms() });
+}
 
 export async function POST(request: Request) {
   const session = await requireSession();

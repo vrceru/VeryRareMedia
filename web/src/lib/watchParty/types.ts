@@ -39,3 +39,12 @@ export type WatchPartyEvent =
   | { type: "chat"; message: WatchPartyChatMessage };
 
 export type WatchPartyActionType = "play" | "pause" | "seek";
+
+// For the room lobby — a lightweight listing, not a full snapshot (no chat
+// log or participant identities, just enough to render a browsable list).
+export interface WatchPartyRoomSummary {
+  roomCode: string;
+  itemId: string;
+  participantCount: number;
+  createdAt: number;
+}
