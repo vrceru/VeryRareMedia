@@ -201,8 +201,15 @@ export default function Header({
       }
 
       const { roomCode } = (await response.json()) as { roomCode: string };
-      const shareUrl = `${window.location.origin}/watch/${targetId}?party=${roomCode}`;
-      await navigator.clipboard.writeText(shareUrl).catch(() => {});
+
+      // Best-effort only: the Clipboard API is unavailable outside secure
+      // contexts (e.g. plain http:// on a LAN IP, not just localhost/https),
+      // where navigator.clipboard is undefined and would otherwise throw
+      // here and abort the redirect below over a copy that's just a nicety.
+      if (navigator.clipboard?.writeText) {
+        const shareUrl = `${window.location.origin}/watch/${targetId}?party=${roomCode}`;
+        await navigator.clipboard.writeText(shareUrl).catch(() => {});
+      }
 
       closePartyMenu();
       router.push(`/watch/${targetId}?party=${roomCode}`);
