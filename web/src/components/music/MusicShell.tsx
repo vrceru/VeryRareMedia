@@ -39,6 +39,7 @@ export default function MusicShell({ children, currentUserId }: MusicShellProps)
       {listenParty.isActive ? (
         <div className="sticky top-32 hidden h-[calc(100vh-9rem)] shrink-0 lg:block">
           <ListenPartyPanel
+            roomCode={roomCode ?? ""}
             connectionStatus={listenParty.connectionStatus}
             participants={listenParty.participants}
             chatLog={listenParty.chatLog}

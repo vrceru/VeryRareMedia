@@ -101,6 +101,7 @@ export default function VideoPlayer({
 
         {watchParty.isActive && (
           <WatchPartyPanel
+            roomCode={roomCode ?? ""}
             connectionStatus={watchParty.connectionStatus}
             participants={watchParty.participants}
             chatLog={watchParty.chatLog}

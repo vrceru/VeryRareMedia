@@ -5,6 +5,7 @@ import type { WatchPartyChatMessage, WatchPartyParticipant } from "@/lib/watchPa
 import type { WatchPartyConnectionStatus } from "@/lib/hooks/useWatchParty";
 
 interface WatchPartyPanelProps {
+  roomCode: string;
   connectionStatus: WatchPartyConnectionStatus;
   participants: WatchPartyParticipant[];
   chatLog: WatchPartyChatMessage[];
@@ -20,6 +21,7 @@ const STATUS_LABEL: Record<WatchPartyConnectionStatus, string> = {
 };
 
 export default function WatchPartyPanel({
+  roomCode,
   connectionStatus,
   participants,
   chatLog,
@@ -145,6 +147,15 @@ export default function WatchPartyPanel({
             </svg>
           </button>
         </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+        <span className="text-xs text-white/40">Party code</span>
+        {/* Selectable text — works as a manual copy fallback even when the
+            Clipboard API above is unavailable (e.g. plain http:// on a LAN). */}
+        <span className="select-all rounded-md border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-sm tracking-[0.2em] text-[#D4AF37]">
+          {roomCode}
+        </span>
       </div>
 
       <div className="flex flex-wrap gap-1.5 border-b border-white/10 px-4 py-3">

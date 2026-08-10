@@ -571,6 +571,52 @@ interface JellyfinPlaybackInfo {
   PlaySessionId?: string;
 }
 
+// Without a DeviceProfile, Jellyfin has no idea a plain <video> element can't
+// decode AC3/DTS/TrueHD audio or demux a raw MKV container, and will happily
+// offer those up as "direct play" — the browser then either plays picture
+// with no sound (unsupported audio track) or fails to open the file at all
+// (unsupported container). Everything listed here is something every major
+// browser's <video> element can actually decode natively; anything else
+// Jellyfin should transcode down to the HLS/h264/aac profile below, which
+// useJellyfinPlayer already knows how to play via hls.js.
+const DEVICE_PROFILE = {
+  MaxStreamingBitrate: 120_000_000,
+  DirectPlayProfiles: [
+    {
+      Type: "Video",
+      Container: "mp4,m4v,webm",
+      VideoCodec: "h264,vp8,vp9,av1",
+      AudioCodec: "aac,mp3,opus,vorbis,flac",
+    },
+    { Type: "Audio", Container: "mp3" },
+    { Type: "Audio", Container: "aac,m4a" },
+    { Type: "Audio", Container: "flac" },
+    { Type: "Audio", Container: "ogg", AudioCodec: "opus,vorbis" },
+  ],
+  TranscodingProfiles: [
+    {
+      Type: "Video",
+      Container: "ts",
+      Protocol: "hls",
+      Context: "Streaming",
+      VideoCodec: "h264",
+      AudioCodec: "aac",
+      MaxAudioChannels: "2",
+    },
+    {
+      Type: "Audio",
+      Container: "mp3",
+      Protocol: "http",
+      Context: "Streaming",
+      AudioCodec: "mp3",
+    },
+  ],
+  SubtitleProfiles: [
+    { Format: "vtt", Method: "External" },
+    { Format: "srt", Method: "External" },
+  ],
+};
+
 // Asks Jellyfin how this item can actually be played. The reply either points
 // at an HLS transcode (TranscodingUrl) or says the file can be streamed as-is;
 // the caller turns whichever it is into a proxied URL.
@@ -594,6 +640,7 @@ export async function getPlaybackInfo(
       EnableTranscoding: true,
       AllowVideoStreamCopy: true,
       AllowAudioStreamCopy: true,
+      DeviceProfile: DEVICE_PROFILE,
     }),
   });
 
