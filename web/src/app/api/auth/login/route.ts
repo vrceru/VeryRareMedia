@@ -11,11 +11,17 @@ import { getClientIp } from "@/lib/auth/clientIp";
 const MIN_RESPONSE_MS = 400;
 const GENERIC_ERROR = "Invalid username or password.";
 
+// Compares Origin against the Host header directly, the same technique
+// Next.js's own built-in Server Action CSRF protection uses — request.url's
+// host isn't reliable for this in standalone/Docker deployments (observed:
+// it stayed mismatched against a real, correct Origin in production).
 function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true; // same-origin requests from fetch() may omit Origin
+  const host = request.headers.get("host");
+  if (!host) return false;
   try {
-    return new URL(origin).host === new URL(request.url).host;
+    return new URL(origin).host === host;
   } catch {
     return false;
   }
