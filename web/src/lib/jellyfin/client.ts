@@ -553,6 +553,18 @@ export async function getLatestEpisodes(
 // Playback
 // ---------------------------------------------------------------------------
 
+export interface JellyfinMediaStream {
+  Index: number;
+  Type: string; // "Audio" | "Video" | "Subtitle"
+  Language?: string;
+  DisplayTitle?: string;
+  Codec?: string;
+  IsDefault?: boolean;
+  IsExternal?: boolean;
+  /** Present on some external subtitle streams — Jellyfin's own authoritative URL for that stream. */
+  DeliveryUrl?: string;
+}
+
 export interface JellyfinMediaSource {
   Id: string;
   SupportsDirectStream?: boolean;
@@ -564,6 +576,8 @@ export interface JellyfinMediaSource {
   Path?: string;
   /** Present when AutoOpenLiveStream opened a tuner/live source; must be closed when playback ends. */
   LiveStreamId?: string;
+  MediaStreams?: JellyfinMediaStream[];
+  DefaultAudioStreamIndex?: number;
 }
 
 interface JellyfinPlaybackInfo {
@@ -619,11 +633,15 @@ const DEVICE_PROFILE = {
 
 // Asks Jellyfin how this item can actually be played. The reply either points
 // at an HLS transcode (TranscodingUrl) or says the file can be streamed as-is;
-// the caller turns whichever it is into a proxied URL.
+// the caller turns whichever it is into a proxied URL. An explicit
+// audioStreamIndex re-negotiates around a specific audio track (switching
+// dub/language may require a different transcode); subtitles don't need
+// this since they're delivered as independent external files.
 export async function getPlaybackInfo(
   userId: string,
   accessToken: string,
-  itemId: string
+  itemId: string,
+  options: { audioStreamIndex?: number } = {}
 ): Promise<JellyfinPlaybackInfo> {
   const response = await jellyfinFetch(`/Items/${itemId}/PlaybackInfo?userId=${userId}`, {
     method: "POST",
@@ -641,6 +659,7 @@ export async function getPlaybackInfo(
       AllowVideoStreamCopy: true,
       AllowAudioStreamCopy: true,
       DeviceProfile: DEVICE_PROFILE,
+      ...(options.audioStreamIndex !== undefined ? { AudioStreamIndex: options.audioStreamIndex } : {}),
     }),
   });
 

@@ -1,6 +1,21 @@
 // Shared playback contract between the negotiation route and the player UI.
 // Safe to import from client components — no server-only code here.
 
+export interface AudioTrackOption {
+  index: number;
+  language: string | null;
+  title: string;
+  isDefault: boolean;
+}
+
+export interface SubtitleTrackOption {
+  index: number;
+  language: string | null;
+  title: string;
+  /** Proxied, ready-to-use WebVTT URL — pass straight to a <track> element. */
+  url: string;
+}
+
 export interface PlaybackSource {
   /** A same-origin proxy URL for local sources, or an external CDN URL for a direct-played remote source (e.g. an IPTV channel). */
   url: string;
@@ -8,6 +23,9 @@ export interface PlaybackSource {
   isHls: boolean;
   /** Set when Jellyfin opened a tuner/live source that must be released with /LiveStreams/Close when playback ends. */
   liveStreamId?: string;
+  audioTracks: AudioTrackOption[];
+  selectedAudioIndex: number | null;
+  subtitleTracks: SubtitleTrackOption[];
 }
 
 export const TICKS_PER_SECOND = 10_000_000;

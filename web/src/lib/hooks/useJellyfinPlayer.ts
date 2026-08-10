@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type Hls from "hls.js";
-import { reportPlaybackEvent, type PlaybackSource } from "@/lib/playback";
+import { reportPlaybackEvent, type AudioTrackOption, type PlaybackSource, type SubtitleTrackOption } from "@/lib/playback";
 
 const PROGRESS_INTERVAL_MS = 10_000;
 
@@ -12,6 +12,14 @@ interface PlayerState {
   status: PlayerStatus;
   errorMessage: string | null;
 }
+
+interface TrackState {
+  audioTracks: AudioTrackOption[];
+  subtitleTracks: SubtitleTrackOption[];
+  selectedAudioIndex: number | null;
+}
+
+const EMPTY_TRACKS: TrackState = { audioTracks: [], subtitleTracks: [], selectedAudioIndex: null };
 
 // Fire-and-forget: failing to release a tuner just leaves it held until
 // Jellyfin's own timeout reclaims it, never blocks the user leaving the page.
@@ -41,6 +49,13 @@ function closeLiveStream(liveStreamId: string): void {
 export function useJellyfinPlayer(itemId: string, startPositionSeconds = 0) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<PlayerState>({ status: "loading", errorMessage: null });
+  const [tracks, setTracks] = useState<TrackState>(EMPTY_TRACKS);
+  // Explicit override once the user picks a non-default audio track;
+  // undefined means "let Jellyfin pick the default."
+  const [audioStreamIndex, setAudioStreamIndex] = useState<number | undefined>(undefined);
+  // Where to resume after (re)attaching — the initial position on first
+  // mount, or wherever playback was when switching audio tracks.
+  const resumeAtRef = useRef(startPositionSeconds);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +63,8 @@ export function useJellyfinPlayer(itemId: string, startPositionSeconds = 0) {
     let liveStreamId: string | undefined;
 
     async function attach() {
-      const response = await fetch(`/api/jellyfin/playback/${itemId}`);
+      const query = audioStreamIndex !== undefined ? `?audioStreamIndex=${audioStreamIndex}` : "";
+      const response = await fetch(`/api/jellyfin/playback/${itemId}${query}`);
 
       if (!response.ok) {
         if (!cancelled) {
@@ -65,6 +81,14 @@ export function useJellyfinPlayer(itemId: string, startPositionSeconds = 0) {
 
       const source = (await response.json()) as PlaybackSource;
       liveStreamId = source.liveStreamId;
+
+      if (!cancelled) {
+        setTracks({
+          audioTracks: source.audioTracks,
+          subtitleTracks: source.subtitleTracks,
+          selectedAudioIndex: source.selectedAudioIndex,
+        });
+      }
 
       const video = videoRef.current;
       if (cancelled || !video) return;
@@ -95,8 +119,8 @@ export function useJellyfinPlayer(itemId: string, startPositionSeconds = 0) {
         video.src = source.url;
       }
 
-      if (startPositionSeconds > 0) {
-        video.currentTime = startPositionSeconds;
+      if (resumeAtRef.current > 0) {
+        video.currentTime = resumeAtRef.current;
       }
 
       setState({ status: "ready", errorMessage: null });
@@ -113,7 +137,7 @@ export function useJellyfinPlayer(itemId: string, startPositionSeconds = 0) {
       hls?.destroy();
       if (liveStreamId) closeLiveStream(liveStreamId);
     };
-  }, [itemId, startPositionSeconds]);
+  }, [itemId, audioStreamIndex]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -151,5 +175,14 @@ export function useJellyfinPlayer(itemId: string, startPositionSeconds = 0) {
     video.currentTime = Math.max(0, Math.min(seconds, max));
   }
 
-  return { videoRef, ...state, play, pause, seekTo };
+  // Switching audio tracks may need a different transcode, so it re-runs the
+  // full negotiate-and-attach flow above (triggered by audioStreamIndex
+  // changing) — preserve where playback was instead of restarting from zero.
+  function switchAudioTrack(index: number): void {
+    resumeAtRef.current = videoRef.current?.currentTime ?? 0;
+    setState({ status: "loading", errorMessage: null });
+    setAudioStreamIndex(index);
+  }
+
+  return { videoRef, ...state, ...tracks, play, pause, seekTo, switchAudioTrack };
 }
