@@ -24,10 +24,7 @@ const COLUMNS: FooterColumn[] = [
   },
   {
     heading: "Account",
-    links: [
-      { label: "Membership", href: "/subscription" },
-      { label: "Sign in", href: "/signin" },
-    ],
+    links: [{ label: "Sign in", href: "/signin" }],
   },
   {
     heading: "Society",
