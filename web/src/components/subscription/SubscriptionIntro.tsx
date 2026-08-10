@@ -43,7 +43,7 @@ export default function SubscriptionIntro() {
       >
         Our library continues to expand with new movies,
         shows, anime, and music added regularly. If we
-        don't currently have what you're looking for,
+        don&apos;t currently have what you&apos;re looking for,
         you can submit a request and help shape the
         future of VeryRare Media.
       </p>

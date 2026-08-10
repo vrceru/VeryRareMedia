@@ -1,19 +1,19 @@
 "use client";
 
 import { motion } from "framer-motion";
-import Image from "next/image";
 import Link from "next/link";
-import BrandLogo from "@/components/branding/BrandLogo";
 import AmbientBackground from "@/effects/AmbientBackground";
 import LogoReveal from "@/components/branding/LogoReveal";
+import Footer from "@/components/layout/Footer";
 
 export default function Home() {
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black text-white">
+    <main className="relative flex min-h-screen flex-col overflow-hidden bg-black text-white">
 
       <AmbientBackground />
-      
+
       {/* Main content */}
+      <div className="flex flex-1 items-center justify-center py-24">
       <motion.section
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
@@ -58,17 +58,14 @@ export default function Home() {
             Sign In
           </Link>
 
-
-          <Link
-            href="/signup"
-            className="rounded-full border border-white/30 bg-white/10 px-10 py-4 font-semibold text-white backdrop-blur-md transition hover:scale-105 hover:bg-white/20"
-          >
-            Sign Up
-          </Link>
-
         </motion.div>
 
       </motion.section>
+      </div>
+
+      <div className="relative z-10">
+        <Footer />
+      </div>
 
     </main>
   );

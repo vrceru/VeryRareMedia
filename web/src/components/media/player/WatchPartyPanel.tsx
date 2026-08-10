@@ -1,0 +1,225 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import type { WatchPartyChatMessage, WatchPartyParticipant } from "@/lib/watchParty/types";
+import type { WatchPartyConnectionStatus } from "@/lib/hooks/useWatchParty";
+
+interface WatchPartyPanelProps {
+  connectionStatus: WatchPartyConnectionStatus;
+  participants: WatchPartyParticipant[];
+  chatLog: WatchPartyChatMessage[];
+  onSendChat: (message: string) => void;
+  currentUserId: string;
+}
+
+const STATUS_LABEL: Record<WatchPartyConnectionStatus, string> = {
+  connecting: "Connecting…",
+  connected: "Live",
+  disconnected: "Reconnecting…",
+  error: "Connection error",
+};
+
+export default function WatchPartyPanel({
+  connectionStatus,
+  participants,
+  chatLog,
+  onSendChat,
+  currentUserId,
+}: WatchPartyPanelProps) {
+  const [message, setMessage] = useState("");
+  const [collapsed, setCollapsed] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!message.trim()) return;
+    onSendChat(message);
+    setMessage("");
+  }
+
+  async function handleCopyLink() {
+    await navigator.clipboard.writeText(window.location.href).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  if (collapsed) {
+    return (
+      <button
+        onClick={() => setCollapsed(false)}
+        aria-label="Show Watch Together"
+        title="Show Watch Together"
+        className="
+          flex
+          w-10
+          shrink-0
+          flex-col
+          items-center
+          justify-center
+          gap-2
+          border-l
+          border-white/10
+          bg-black/90
+          text-white/50
+          transition
+          hover:text-white
+        "
+      >
+        <span
+          className={`h-1.5 w-1.5 rounded-full ${connectionStatus === "connected" ? "bg-[#D4AF37]" : "bg-white/40"}`}
+        />
+        <span className="text-xs [writing-mode:vertical-rl]">Watch Together</span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex h-full w-80 shrink-0 flex-col border-l border-white/10 bg-black/90 backdrop-blur-2xl">
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-4">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-white">Watch Together</p>
+          <p className="flex items-center gap-1.5 text-xs text-white/50">
+            <span
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${connectionStatus === "connected" ? "bg-[#D4AF37]" : "bg-white/40"}`}
+            />
+            {STATUS_LABEL[connectionStatus]} · {participants.length}{" "}
+            {participants.length === 1 ? "watching" : "watching"}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            onClick={handleCopyLink}
+            aria-label="Copy invite link"
+            title="Copy invite link"
+            className="
+              flex
+              h-8
+              w-8
+              items-center
+              justify-center
+              rounded-full
+              border
+              border-white/10
+              bg-white/5
+              text-white/60
+              transition
+              hover:text-white
+            "
+          >
+            {copied ? (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11.5 4.5M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L12.5 19.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
+
+          <button
+            onClick={() => setCollapsed(true)}
+            aria-label="Hide Watch Together"
+            title="Hide Watch Together"
+            className="
+              flex
+              h-8
+              w-8
+              items-center
+              justify-center
+              rounded-full
+              border
+              border-white/10
+              bg-white/5
+              text-white/60
+              transition
+              hover:text-white
+            "
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+              <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5 border-b border-white/10 px-4 py-3">
+        {participants.length === 0 && (
+          <span className="text-xs text-white/40">Waiting for others to join…</span>
+        )}
+        {participants.map((participant) => (
+          <span
+            key={participant.jellyfinUserId}
+            className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-white/70"
+          >
+            {participant.jellyfinUsername}
+            {participant.jellyfinUserId === currentUserId && " (you)"}
+          </span>
+        ))}
+      </div>
+
+      <div className="scrollbar-gold min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 py-3">
+        {chatLog.length === 0 && (
+          <p className="text-xs text-white/30">No messages yet — say hi.</p>
+        )}
+        {chatLog.map((entry) => (
+          <p key={entry.id} className="text-sm leading-snug break-words">
+            <span
+              className={`font-semibold ${entry.jellyfinUserId === currentUserId ? "text-[#D4AF37]" : "text-white/70"}`}
+            >
+              {entry.jellyfinUsername}
+            </span>
+            <span className="text-white/50">: </span>
+            <span className="text-white/90">{entry.message}</span>
+          </p>
+        ))}
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-white/10 p-3">
+        <input
+          type="text"
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          placeholder="Send a message…"
+          maxLength={500}
+          className="
+            min-w-0
+            flex-1
+            rounded-full
+            border
+            border-white/10
+            bg-white/5
+            px-3
+            py-2
+            text-xs
+            text-white
+            placeholder:text-white/30
+            focus:border-[#D4AF37]/40
+            focus:outline-none
+          "
+        />
+        <button
+          type="submit"
+          disabled={!message.trim()}
+          className="
+            shrink-0
+            rounded-full
+            bg-white
+            px-3
+            py-2
+            text-xs
+            font-semibold
+            text-black
+            transition
+            hover:bg-white/90
+            disabled:cursor-not-allowed
+            disabled:opacity-40
+          "
+        >
+          Send
+        </button>
+      </form>
+    </div>
+  );
+}

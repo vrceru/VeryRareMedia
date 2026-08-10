@@ -8,9 +8,11 @@ import WhyChoose from "@/components/subscription/WhyChoose";
 import MediaCarousel from "@/components/subscription/MediaCarousel";
 import SubscriptionSummary from "@/components/subscription/SubscriptionSummary";
 import GuaranteeSection from "@/components/subscription/GuaranteeSection";
+import Footer from "@/components/layout/Footer";
 
 export default function SubscriptionPage() {
   return (
+    <>
     <main
       className="
         relative
@@ -187,5 +189,8 @@ export default function SubscriptionPage() {
       </div>
 
     </main>
+
+    <Footer />
+    </>
   );
 }

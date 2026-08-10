@@ -4,12 +4,24 @@ interface AuthInputProps {
   label: string;
   type?: string;
   placeholder?: string;
+  name?: string;
+  value?: string;
+  onChange?: (value: string) => void;
+  autoComplete?: string;
+  disabled?: boolean;
+  required?: boolean;
 }
 
 export default function AuthInput({
   label,
   type = "text",
   placeholder,
+  name,
+  value,
+  onChange,
+  autoComplete,
+  disabled,
+  required,
 }: AuthInputProps) {
   return (
     <div className="flex flex-col gap-2">
@@ -19,7 +31,13 @@ export default function AuthInput({
 
       <input
         type={type}
+        name={name}
         placeholder={placeholder}
+        value={value}
+        onChange={onChange ? (event) => onChange(event.target.value) : undefined}
+        autoComplete={autoComplete}
+        disabled={disabled}
+        required={required}
         className="
           h-12
           w-full
@@ -34,6 +52,7 @@ export default function AuthInput({
           transition
           focus:border-white/30
           focus:bg-black/60
+          disabled:opacity-50
         "
       />
     </div>

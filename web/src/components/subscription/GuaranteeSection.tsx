@@ -27,7 +27,7 @@ export default function GuaranteeSection() {
           </h4>
 
           <p className="mx-auto mt-4 max-w-2xl text-neutral-400 leading-relaxed">
-            Experience VeryRare Media with confidence. If it isn't the
+            Experience VeryRare Media with confidence. If it isn&apos;t the
             right fit, request a refund within 14 days.
           </p>
 

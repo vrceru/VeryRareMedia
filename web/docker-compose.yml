@@ -1,0 +1,46 @@
+# Single-replica deployment — the session store, rate limiter, and
+# Watch/Listen Together rooms are all in-memory, so `replicas` must stay 1
+# until those move to a shared backend. See HANDOFF.md.
+#
+# Provide real values via a `.env` file next to this compose file (see
+# .env.example for the full list) or your host's secret manager. Never bake
+# real secrets into this file or the image.
+services:
+  web:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      JELLYFIN_URL: ${JELLYFIN_URL}
+      SESSION_SECRET: ${SESSION_SECRET}
+      # Set to "true" once this sits behind HTTPS (e.g. a reverse proxy
+      # terminating TLS) — see README/.env.example. Left as a passthrough
+      # here rather than hardcoded so http-only local runs still work.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      GENIUS_ACCESS_TOKEN: ${GENIUS_ACCESS_TOKEN:-}
+      VERYRAREBOT_WEBHOOK_URL: ${VERYRAREBOT_WEBHOOK_URL:-}
+      VERYRAREBOT_WEBHOOK_SECRET: ${VERYRAREBOT_WEBHOOK_SECRET:-}
+      VRMS_API_URL: ${VRMS_API_URL:-}
+      VRMS_API_TOKEN: ${VRMS_API_TOKEN:-}
+      GAMES_LIBRARY_PATH: ${GAMES_LIBRARY_PATH:-}
+      STEAMGRIDDB_API_KEY: ${STEAMGRIDDB_API_KEY:-}
+      IGDB_CLIENT_ID: ${IGDB_CLIENT_ID:-}
+      IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}
+      WISHLIST_DATA_PATH: ${WISHLIST_DATA_PATH:-/app/data/wishlist}
+      GAME_GENRE_CACHE_PATH: ${GAME_GENRE_CACHE_PATH:-/app/data/genre-cache}
+    volumes:
+      # Only mounted if GAMES_LIBRARY_HOST_PATH is set — maps your real game
+      # library on the host into the container at the same path the app
+      # reads from. Read-only: this app only ever serves game files, never
+      # writes to them.
+      - ${GAMES_LIBRARY_HOST_PATH:-./.empty-games-library}:${GAMES_LIBRARY_PATH:-/games}:ro
+      # This app's writable data root — per-account wishlist data and
+      # auto-derived genre categorization (see src/lib/games/wishlist.ts and
+      # src/lib/games/genreOverrides.ts), each in their own subdirectory. A
+      # named volume, not a host bind: nothing here needs to be browsed from
+      # the host. Must match the Dockerfile's chown'd directory.
+      - vrm-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  vrm-data:

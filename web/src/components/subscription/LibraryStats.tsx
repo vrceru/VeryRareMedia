@@ -1,7 +1,7 @@
 export default function LibraryStats() {
   const stats = [
     {
-      label: "Songs",
+      label: "Music",
       value: "0",
     },
     {

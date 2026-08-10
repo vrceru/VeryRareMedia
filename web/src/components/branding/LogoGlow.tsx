@@ -9,10 +9,10 @@ export default function LogoGlow() {
 
       {/* Letter glow layer */}
       <Image
-        src="/branding/vrsm-banner-dark-trans.png"
+        src="/branding/vrsm-banner-dark-trans-cropped.png"
         alt=""
-        width={700}
-        height={250}
+        width={558}
+        height={132}
         priority
         aria-hidden="true"
         className="
@@ -27,10 +27,10 @@ export default function LogoGlow() {
 
       {/* Sharp logo */}
       <Image
-        src="/branding/vrsm-banner-dark-trans.png"
+        src="/branding/vrsm-banner-dark-trans-cropped.png"
         alt="VeryRare Media by Very Rare Society"
-        width={700}
-        height={250}
+        width={558}
+        height={132}
         priority
         className="
           relative

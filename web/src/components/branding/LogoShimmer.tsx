@@ -20,9 +20,9 @@ export default function LogoShimmer() {
           "linear-gradient(110deg, transparent 40%, rgba(255,255,255,0.45) 50%, transparent 60%)",
         backgroundSize: "250% 100%",
         WebkitMaskImage:
-          "url('/branding/vrsm-banner-dark-trans.png')",
+          "url('/branding/vrsm-banner-dark-trans-cropped.png')",
         maskImage:
-          "url('/branding/vrsm-banner-dark-trans.png')",
+          "url('/branding/vrsm-banner-dark-trans-cropped.png')",
         WebkitMaskRepeat: "no-repeat",
         maskRepeat: "no-repeat",
         WebkitMaskPosition: "center",
