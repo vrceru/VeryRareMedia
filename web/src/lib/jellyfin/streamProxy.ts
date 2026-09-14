@@ -14,16 +14,24 @@ export function stripTokenParams(search: URLSearchParams): void {
   }
 }
 
-/** Turns a Jellyfin-relative media path into a same-origin, token-free proxy URL. */
-export function proxiedStreamUrl(path: string): string {
-  const [rawPath, rawQuery = ""] = path.split("?");
+/** Strips token params from a path-with-optional-query, leaving the path alone. */
+function scrubQuery(pathWithQuery: string): string {
+  const [rawPath, rawQuery = ""] = pathWithQuery.split("?");
+  if (rawQuery.length === 0) return rawPath;
+
   const search = new URLSearchParams(rawQuery);
   stripTokenParams(search);
 
   const query = search.toString();
-  const prefixed = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+  return query ? `${rawPath}?${query}` : rawPath;
+}
 
-  return `${PROXY_PREFIX}${prefixed}${query ? `?${query}` : ""}`;
+/** Turns a Jellyfin-relative media path into a same-origin, token-free proxy URL. */
+export function proxiedStreamUrl(path: string): string {
+  const scrubbed = scrubQuery(path);
+  const prefixed = scrubbed.startsWith("/") ? scrubbed : `/${scrubbed}`;
+
+  return `${PROXY_PREFIX}${prefixed}`;
 }
 
 const PLAYLIST_CONTENT_TYPES = ["mpegurl", "vnd.apple.mpegurl"];
@@ -35,6 +43,17 @@ export function isPlaylistContentType(contentType: string): boolean {
 // Relative entries inside a playlist resolve against the proxy URL on their own,
 // but Jellyfin also emits server-absolute ones. Those would bypass the proxy —
 // and arrive at Jellyfin unauthenticated — unless they are re-pointed here.
+//
+// Every URL is also scrubbed of access tokens, absolute or not: Jellyfin
+// embeds api_key in the segment/key URLs it writes into its own playlists,
+// and this playlist body is handed straight to the browser. Re-pointing a URL
+// at the proxy without stripping its token would leak the very credential the
+// proxy exists to keep server-side.
+function rewritePlaylistUrl(url: string): string {
+  const scrubbed = scrubQuery(url);
+  return scrubbed.startsWith("/") ? `${PROXY_PREFIX}${scrubbed}` : scrubbed;
+}
+
 export function rewritePlaylist(body: string): string {
   return body
     .split("\n")
@@ -42,10 +61,12 @@ export function rewritePlaylist(body: string): string {
       const trimmed = line.trim();
 
       if (trimmed.startsWith("#")) {
-        return line.replace(/URI="\/([^"]*)"/g, `URI="${PROXY_PREFIX}/$1"`);
+        return line.replace(/URI="([^"]*)"/g, (_match, uri: string) => `URI="${rewritePlaylistUrl(uri)}"`);
       }
 
-      return trimmed.startsWith("/") ? `${PROXY_PREFIX}${trimmed}` : line;
+      if (trimmed.length === 0) return line;
+
+      return rewritePlaylistUrl(trimmed);
     })
     .join("\n");
 }

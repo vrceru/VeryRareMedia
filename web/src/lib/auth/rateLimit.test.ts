@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { checkLoginRateLimit, clearLoginRateLimit, recordFailedLogin } from "@/lib/auth/rateLimit";
+import {
+  checkLoginRateLimit,
+  clearLoginRateLimit,
+  recordFailedLogin,
+  sweepRateLimitBuckets,
+} from "@/lib/auth/rateLimit";
 
 // Buckets are keyed by ip+username and pinned to globalThis for the whole
 // process, so each test uses its own IP to avoid bleeding into the others.
@@ -58,6 +63,34 @@ describe("checkLoginRateLimit / recordFailedLogin", () => {
     // A brand-new username from the same IP should now be blocked by the
     // per-IP bucket even though it has no failures of its own.
     expect(checkLoginRateLimit(ip, "never-tried-before").allowed).toBe(false);
+  });
+
+  it("keeps a lockout intact when a sweep runs mid-lockout", () => {
+    const ip = freshIp();
+
+    for (let i = 0; i < 5; i++) {
+      recordFailedLogin(ip, "grace");
+    }
+
+    // Sweep far in the future — the bucket is idle by then, but still locking
+    // someone out, so it must survive.
+    sweepRateLimitBuckets(Date.now() + 10 * 1000);
+    expect(checkLoginRateLimit(ip, "grace").allowed).toBe(false);
+  });
+
+  it("evicts buckets that are idle and no longer locking anyone out", () => {
+    const ip = freshIp();
+    recordFailedLogin(ip, "heidi");
+
+    const wellPastAnyLockout = Date.now() + 24 * 60 * 60 * 1000;
+    expect(sweepRateLimitBuckets(wellPastAnyLockout)).toBeGreaterThan(0);
+  });
+
+  it("leaves recently-active buckets in place", () => {
+    const ip = freshIp();
+    recordFailedLogin(ip, "ivan");
+
+    expect(sweepRateLimitBuckets(Date.now())).toBe(0);
   });
 
   it("clearLoginRateLimit resets the account bucket but leaves the IP bucket alone", () => {

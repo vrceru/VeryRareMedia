@@ -58,6 +58,16 @@ const globalForListenParty = globalThis as unknown as {
 const rooms = globalForListenParty.__vrmListenPartyRooms ?? new Map<string, Room>();
 globalForListenParty.__vrmListenPartyRooms = rooms;
 
+// NaN sails straight through Math.min/Math.max — `Math.max(0, Math.min(NaN, n))`
+// is NaN, not 0 — so a single bad queueIndex would be stored as the room's
+// live index and broadcast to everyone, where every client would index its
+// queue with it, find nothing, and be stuck. Clamping here (in addition to the
+// routes rejecting it) keeps a wedged room impossible regardless of caller.
+function clampQueueIndex(queueIndex: number, queueLength: number): number {
+  if (Number.isNaN(queueIndex)) return 0;
+  return Math.max(0, Math.min(Math.floor(queueIndex), queueLength - 1));
+}
+
 function generateRoomCode(): string {
   let code: string;
   do {
@@ -106,12 +116,14 @@ function scheduleEmptyRoomCheck(room: Room): void {
 export function createRoom(queue: ListenPartyTrack[], queueIndex: number): ListenPartyRoomSnapshot {
   const roomCode = generateRoomCode();
   const now = Date.now();
-  const clampedIndex = Math.max(0, Math.min(queueIndex, queue.length - 1));
+  // Clamp against the stored (truncated) queue, not the caller's — an index
+  // past MAX_QUEUE_LENGTH would otherwise point past the end of room.queue.
+  const storedQueue = queue.slice(0, MAX_QUEUE_LENGTH);
 
   const room: Room = {
     roomCode,
-    queue: queue.slice(0, MAX_QUEUE_LENGTH),
-    queueIndex: clampedIndex,
+    queue: storedQueue,
+    queueIndex: clampQueueIndex(queueIndex, storedQueue.length),
     createdAt: now,
     lastActivityAt: now,
     participants: new Map(),
@@ -252,9 +264,8 @@ export function setQueue(
   if (!room || !room.participants.has(jellyfinUserId)) return null;
   if (queue.length === 0) return null;
 
-  const clampedIndex = Math.max(0, Math.min(queueIndex, queue.length - 1));
   room.queue = queue.slice(0, MAX_QUEUE_LENGTH);
-  room.queueIndex = clampedIndex;
+  room.queueIndex = clampQueueIndex(queueIndex, room.queue.length);
   room.playback = { isPlaying: true, positionSeconds: 0, updatedAt: Date.now(), updatedBy: jellyfinUserId };
   touch(room);
   broadcast(room, { type: "queue", queue: room.queue, queueIndex: room.queueIndex });

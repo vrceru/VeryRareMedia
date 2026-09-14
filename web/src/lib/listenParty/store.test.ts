@@ -35,6 +35,18 @@ describe("createRoom", () => {
     expect(createRoom(queue, 99).queueIndex).toBe(1);
     expect(createRoom(queue, -5).queueIndex).toBe(0);
   });
+
+  // A non-finite index would sail through Math.max/Math.min as NaN and land
+  // in the room, where every client would index its queue with it and find
+  // nothing — a permanently wedged room, from one bad request body.
+  it("coerces a non-finite or fractional queueIndex to a usable one", () => {
+    const queue = [track("t1", "One"), track("t2", "Two")];
+
+    expect(createRoom(queue, Number.NaN).queueIndex).toBe(0);
+    expect(createRoom(queue, Number.POSITIVE_INFINITY).queueIndex).toBe(1);
+    expect(createRoom(queue, Number.NEGATIVE_INFINITY).queueIndex).toBe(0);
+    expect(createRoom(queue, 1.7).queueIndex).toBe(1);
+  });
 });
 
 describe("applyPlaybackAction", () => {
@@ -78,6 +90,15 @@ describe("setQueue", () => {
     expect(snapshot?.queueIndex).toBe(2);
     expect(snapshot?.playback.isPlaying).toBe(true);
     expect(snapshot?.playback.positionSeconds).toBeCloseTo(0, 1);
+  });
+
+  it("coerces a non-finite queueIndex rather than storing NaN in the room", () => {
+    const { roomCode } = createRoom([track("t1", "One")], 0);
+    joinRoom(roomCode, ALICE);
+
+    const queue = [track("t1", "One"), track("t2", "Two")];
+    expect(setQueue(roomCode, ALICE.jellyfinUserId, queue, Number.NaN)?.queueIndex).toBe(0);
+    expect(getRoomSnapshot(roomCode)?.queueIndex).toBe(0);
   });
 });
 

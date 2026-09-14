@@ -418,18 +418,29 @@ export async function resolveDownloadTarget(entry: GameEntry): Promise<DownloadT
     }
   }
 
-  let filenames: string[];
+  let dirents: Dirent[];
   try {
-    filenames = await readdir(entry.entryPath);
+    dirents = await readdir(entry.entryPath, { withFileTypes: true });
   } catch (error) {
     logServerError(`games scanner: resolving download for ${entry.id}`, error);
     return null;
   }
 
-  const candidates = filenames.filter((name) => {
-    const lower = name.toLowerCase();
-    return lower !== SIDECAR_FILENAME && !COVER_FILENAMES.includes(lower);
-  });
+  // Subdirectories must never end up as the chosen target: the download route
+  // streams this path with createReadStream, which fails with EISDIR on a
+  // directory — mid-response, after a 200 has already gone out. A game folder
+  // holding only subfolders (a multi-disc rip laid out as Disc 1/, Disc 2/)
+  // would otherwise hand the browser a download that dies on the first read.
+  // resolveEntryKind (not Dirent.isFile) so a symlinked/junctioned ROM still
+  // counts as a file, matching how the scan itself walks the library.
+  const candidates: string[] = [];
+  for (const dirent of dirents) {
+    const lower = dirent.name.toLowerCase();
+    if (lower === SIDECAR_FILENAME || COVER_FILENAMES.includes(lower)) continue;
+
+    const kind = await resolveEntryKind(path.join(entry.entryPath, dirent.name), dirent);
+    if (kind === "file") candidates.push(dirent.name);
+  }
 
   if (candidates.length === 0) return null;
 

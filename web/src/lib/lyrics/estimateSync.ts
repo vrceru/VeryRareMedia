@@ -15,8 +15,16 @@ export function estimateSyncedLines(plainText: string, durationSeconds?: number)
 
   if (lines.length === 0) return [];
 
-  const totalSeconds =
-    durationSeconds && durationSeconds > 0 ? durationSeconds : lines.length * DEFAULT_SECONDS_PER_LINE;
+  // durationSeconds arrives from a query string via Number(), so it can be
+  // Infinity as easily as a real length — and Infinity here poisons every
+  // timestamp (0 * Infinity is NaN, the rest are Infinity), leaving the
+  // scrolling display stuck on a line it can never advance past.
+  const usableDuration =
+    durationSeconds !== undefined && Number.isFinite(durationSeconds) && durationSeconds > 0
+      ? durationSeconds
+      : null;
+
+  const totalSeconds = usableDuration ?? lines.length * DEFAULT_SECONDS_PER_LINE;
   const perLine = totalSeconds / lines.length;
 
   return lines.map((text, index) => ({ time: index * perLine, text }));

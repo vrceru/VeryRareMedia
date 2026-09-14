@@ -23,11 +23,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ roo
     | null;
 
   const queue = Array.isArray(body?.queue) ? body.queue.filter(isTrack) : [];
-  const queueIndex = typeof body?.queueIndex === "number" ? body.queueIndex : 0;
+  const rawIndex = body?.queueIndex;
 
   if (queue.length === 0) {
     return NextResponse.json({ error: "A non-empty queue is required" }, { status: 400 });
   }
+
+  // Must be a real integer — `typeof NaN === "number"`, and NaN survives the
+  // store's Math.min/Math.max clamping to become the room's live index.
+  if (rawIndex !== undefined && !Number.isInteger(rawIndex)) {
+    return NextResponse.json({ error: "queueIndex must be an integer" }, { status: 400 });
+  }
+
+  const queueIndex = typeof rawIndex === "number" ? rawIndex : 0;
 
   const { roomCode } = await params;
   const result = setQueue(roomCode, session.jellyfinUserId, queue, queueIndex);

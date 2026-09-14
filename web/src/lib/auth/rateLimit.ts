@@ -8,6 +8,7 @@ interface Bucket {
   windowStart: number;
   lockedUntil: number;
   lockoutStrikes: number;
+  lastSeenAt: number;
 }
 
 interface LimitConfig {
@@ -64,7 +65,15 @@ function check(store: Map<string, Bucket>, key: string): RateLimitResult {
 
 function recordFailure(store: Map<string, Bucket>, key: string, config: LimitConfig): void {
   const now = Date.now();
-  const bucket = store.get(key) ?? { count: 0, windowStart: now, lockedUntil: 0, lockoutStrikes: 0 };
+  const bucket = store.get(key) ?? {
+    count: 0,
+    windowStart: now,
+    lockedUntil: 0,
+    lockoutStrikes: 0,
+    lastSeenAt: now,
+  };
+
+  bucket.lastSeenAt = now;
 
   if (now - bucket.windowStart > config.windowMs) {
     bucket.count = 0;
@@ -101,4 +110,44 @@ export function clearLoginRateLimit(ip: string, username: string): void {
   // Intentionally leave the per-IP bucket alone — a successful login for one
   // account shouldn't reset the throttle protecting every other account on
   // that same IP.
+}
+
+// Without this, these Maps only ever grow: nothing is removed except a single
+// account bucket on successful login. Every distinct IP that ever fails a
+// login leaves an entry behind forever, and the IP is attacker-chosen — so an
+// internet-facing deployment hands anyone an unbounded allocation primitive.
+// Same backstop-sweeper shape as the watch/listen party stores.
+//
+// A bucket is only dropped once it can no longer affect a decision: not
+// currently locking anyone out, and untouched for longer than a full window
+// plus the longest possible lockout — so an attacker can't cheaply reset
+// their own escalating backoff by idling.
+const BUCKET_IDLE_TTL_MS = Math.max(
+  PER_ACCOUNT.windowMs + PER_ACCOUNT.maxLockoutMs,
+  PER_IP.windowMs + PER_IP.maxLockoutMs
+);
+const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+
+export function sweepRateLimitBuckets(now = Date.now()): number {
+  let removed = 0;
+
+  for (const store of [accountBuckets, ipBuckets]) {
+    for (const [key, bucket] of store) {
+      if (bucket.lockedUntil > now) continue;
+      if (now - bucket.lastSeenAt <= BUCKET_IDLE_TTL_MS) continue;
+
+      store.delete(key);
+      removed += 1;
+    }
+  }
+
+  return removed;
+}
+
+const globalForSweep = globalThis as unknown as { __vrmRateLimitSweepStarted?: boolean };
+
+if (!globalForSweep.__vrmRateLimitSweepStarted) {
+  globalForSweep.__vrmRateLimitSweepStarted = true;
+  // unref so a periodic sweep never by itself keeps the process alive.
+  setInterval(() => sweepRateLimitBuckets(), SWEEP_INTERVAL_MS).unref?.();
 }

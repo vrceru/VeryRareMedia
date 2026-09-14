@@ -65,3 +65,30 @@ export function destroySession(sessionId: string | undefined): void {
     sessions.delete(sessionId);
   }
 }
+
+// Expiry is otherwise only enforced lazily, on a getSession() call for that
+// exact id — so a session whose owner never comes back (closed the browser,
+// dropped the cookie) is never looked up again and stays in the Map for the
+// life of the process. Over a long-running deployment that only ever grows.
+// Same backstop-sweeper shape as the watch/listen party stores.
+export function sweepExpiredSessions(now = Date.now()): number {
+  let removed = 0;
+
+  for (const [sessionId, record] of sessions) {
+    if (record.expiresAt < now) {
+      sessions.delete(sessionId);
+      removed += 1;
+    }
+  }
+
+  return removed;
+}
+
+const globalForSessionSweep = globalThis as unknown as { __vrmSessionSweepStarted?: boolean };
+const SESSION_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
+
+if (!globalForSessionSweep.__vrmSessionSweepStarted) {
+  globalForSessionSweep.__vrmSessionSweepStarted = true;
+  // unref so a periodic sweep never by itself keeps the process alive.
+  setInterval(() => sweepExpiredSessions(), SESSION_SWEEP_INTERVAL_MS).unref?.();
+}

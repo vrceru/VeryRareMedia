@@ -15,6 +15,8 @@ const SORT_OPTIONS = {
   alpha: { sortBy: "SortName", sortOrder: "Ascending" as const },
 };
 
+const MAX_LIMIT = 500;
+
 export async function GET(request: NextRequest) {
   const session = await requireSession();
   if (!session) return unauthorized();
@@ -22,7 +24,10 @@ export async function GET(request: NextRequest) {
   const sortParam = request.nextUrl.searchParams.get("sort");
   const sort = sortParam && sortParam in SORT_OPTIONS ? (sortParam as keyof typeof SORT_OPTIONS) : "added";
   const limitParam = Number(request.nextUrl.searchParams.get("limit"));
-  const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 40;
+  // Capped, not just floored: an uncapped limit is passed straight through to
+  // Jellyfin, so `?limit=9999999` would have both servers build and map a
+  // response that size on request.
+  const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(Math.floor(limitParam), MAX_LIMIT) : 40;
 
   try {
     const musicLibrary = await getMusicLibrary(
