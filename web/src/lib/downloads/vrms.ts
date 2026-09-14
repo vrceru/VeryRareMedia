@@ -32,6 +32,11 @@ export class VrmsNotConfiguredError extends Error {
   }
 }
 
+// Matches the 8s every other outbound call in this app uses. The admin
+// Downloads page awaits this during render, so without it an unresponsive
+// VRMS holds that page open instead of failing to its error state.
+const REQUEST_TIMEOUT_MS = 8000;
+
 export async function getRecentDownloads(): Promise<DownloadActivity[]> {
   const apiUrl = process.env.VRMS_API_URL;
 
@@ -44,6 +49,7 @@ export async function getRecentDownloads(): Promise<DownloadActivity[]> {
   const response = await fetch(`${apiUrl}/downloads/recent`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     cache: "no-store",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {

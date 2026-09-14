@@ -29,6 +29,11 @@ export class VeryRareBotNotConfiguredError extends Error {
   }
 }
 
+// Matches the 8s every other outbound call in this app uses. A member's
+// request submission waits on this, so an unresponsive webhook would
+// otherwise leave them staring at a spinner rather than a clear failure.
+const REQUEST_TIMEOUT_MS = 8000;
+
 export async function sendRequestToVeryRareBot(event: MediaRequestEvent): Promise<void> {
   const webhookUrl = process.env.VERYRAREBOT_WEBHOOK_URL;
 
@@ -45,6 +50,7 @@ export async function sendRequestToVeryRareBot(event: MediaRequestEvent): Promis
       ...(secret ? { Authorization: `Bearer ${secret}` } : {}),
     },
     body: JSON.stringify(event),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {

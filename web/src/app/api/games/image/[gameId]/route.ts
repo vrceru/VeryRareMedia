@@ -15,6 +15,11 @@ const CONTENT_TYPES: Record<string, string> = {
   ".png": "image/png",
 };
 
+// Matches the 8s every other outbound call in this app uses. Without it a
+// hung CDN connection holds this request (and its socket) open indefinitely,
+// and a grid of cards opens one of these per card.
+const IMAGE_FETCH_TIMEOUT_MS = 8000;
+
 export async function GET(_request: Request, { params }: { params: Promise<{ gameId: string }> }) {
   const session = await requireSession();
   if (!session) return unauthorized();
@@ -47,7 +52,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ gam
     const externalUrl = await getCoverArtUrl(game.title);
     if (!externalUrl) return new NextResponse(null, { status: 404 });
 
-    const imageResponse = await fetch(externalUrl);
+    const imageResponse = await fetch(externalUrl, {
+      signal: AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS),
+    });
     if (!imageResponse.ok || !imageResponse.body) return new NextResponse(null, { status: 404 });
 
     return new NextResponse(imageResponse.body, {
