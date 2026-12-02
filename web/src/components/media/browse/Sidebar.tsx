@@ -41,12 +41,13 @@ function navLinkClass(isActive: boolean) {
 }
 
 interface SidebarProps {
+  closeOnNavigate: boolean;
   open: boolean;
   onClose: () => void;
   libraries: { id: string; name: string }[];
 }
 
-export default function Sidebar({ open, onClose, libraries }: SidebarProps) {
+export default function Sidebar({ closeOnNavigate, open, onClose, libraries }: SidebarProps) {
   const pathname = usePathname();
   const asideRef = useRef<HTMLElement>(null);
 
@@ -69,16 +70,17 @@ export default function Sidebar({ open, onClose, libraries }: SidebarProps) {
   return (
     <aside
       ref={asideRef}
+      inert={!open}
       className={`
         fixed
         left-0
-        top-20
+        top-24 sm:top-20
         z-40
-        h-[calc(100vh-5rem)]
+        h-[calc(100dvh-6rem)] overflow-y-auto sm:h-[calc(100vh-5rem)]
         w-64
         border-r
         border-white/10
-        bg-black/20
+        bg-black/95 sm:bg-black/20
         px-6
         py-8
         text-white
@@ -89,7 +91,9 @@ export default function Sidebar({ open, onClose, libraries }: SidebarProps) {
         ${open ? "translate-x-0" : "-translate-x-full"}
       `}
     >
-      <nav className="flex h-full flex-col justify-between">
+      <nav onClick={(event) => {
+        if (closeOnNavigate && (event.target as HTMLElement).closest("a")) onClose();
+      }} className="flex min-h-full flex-col justify-between">
 
         <div className="space-y-2">
 

@@ -9,8 +9,8 @@ import { useImageWithFallbacks } from "@/lib/hooks/useImageWithFallbacks";
 import { useFollowedArtists } from "@/components/music/useFollowedArtists";
 import ListenPartyLauncher from "@/components/music/ListenPartyLauncher";
 import { AlbumIcon, HeartIcon, PlusIcon, StarIcon, UsersIcon } from "@/components/music/icons";
-import type { RealAlbum, RealArtist } from "@/lib/jellyfin/musicMappers";
-import type { RealPlaylist } from "@/components/music/RealPlaylistCard";
+import type { RealAlbum } from "@/lib/jellyfin/musicMappers";
+import type { RealPlaylist } from "@/lib/jellyfin/musicMappers";
 
 function RailItemArt({ itemId, title, rounded }: { itemId: string; title: string; rounded?: boolean }) {
   const { attachRef, src, exhausted, onError } = useImageWithFallbacks([`/api/jellyfin/image/${itemId}`]);
@@ -75,10 +75,9 @@ const PINNED_TILE_STYLES: { from: string; iconClassName: string }[] = [
 
 export default function MusicLibraryRail() {
   const router = useRouter();
-  const { followedIds } = useFollowedArtists();
+  const { artists } = useFollowedArtists();
   const [playlists, setPlaylists] = useState<RealPlaylist[]>([]);
   const [recentAlbums, setRecentAlbums] = useState<RealAlbum[]>([]);
-  const [artists, setArtists] = useState<RealArtist[]>([]);
   const [creatingPlaylist, setCreatingPlaylist] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [submittingPlaylist, setSubmittingPlaylist] = useState(false);
@@ -99,10 +98,6 @@ export default function MusicLibraryRail() {
       .then((data: { albums: RealAlbum[] }) => setRecentAlbums(data.albums))
       .catch(() => setRecentAlbums([]));
 
-    fetch("/api/jellyfin/music/artists?limit=300")
-      .then((res) => (res.ok ? res.json() : { artists: [] }))
-      .then((data: { artists: RealArtist[] }) => setArtists(data.artists))
-      .catch(() => setArtists([]));
   }, []);
 
   function closeCreatePlaylist() {
@@ -181,9 +176,7 @@ export default function MusicLibraryRail() {
     gradientSeed: album.id,
   }));
 
-  const artistItems: RailItem[] = artists
-    .filter((artist) => followedIds.includes(artist.id))
-    .map((artist) => ({
+  const artistItems: RailItem[] = artists.map((artist) => ({
       id: `rail-${artist.id}`,
       title: artist.name,
       subtitle: "Artist",

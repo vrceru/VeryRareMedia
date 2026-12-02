@@ -1,113 +1,97 @@
-// Server-only module: reads process.env.GENIUS_ACCESS_TOKEN. Genius's search
-// API returns song metadata only — there is no official endpoint that returns
-// lyrics text — so the lyrics themselves come from parsing the same page a
-// browser would render, which is the standard approach every lyrics
-// integration takes in the absence of a real lyrics API.
-
+// The token stays on the server and is sent only to the Genius search API.
 import * as cheerio from "cheerio";
 
-const GENIUS_API_BASE = "https://api.genius.com";
 const REQUEST_TIMEOUT_MS = 8000;
 
 export class LyricsUnavailableError extends Error {}
 
-interface GeniusSearchHit {
-  result: {
-    title: string;
-    primary_artist: { name: string };
-    url: string;
-  };
-}
-
 interface GeniusSearchResponse {
-  response: { hits: GeniusSearchHit[] };
+  response: {
+    hits: {
+      result: {
+        title: string;
+        primary_artist: { name: string };
+        artist_names?: string;
+        url: string;
+      };
+    }[];
+  };
 }
 
 function normalize(value: string): string {
   return value
+    .normalize("NFKD")
     .toLowerCase()
-    .replace(/\(.*?\)|\[.*?\]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\p{M}/gu, "")
+    .replace(/['’]/g, "")
+    .replace(/\s*\((?:feat\.?|ft\.?)\s+[^)]*\)\s*$/iu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
 
-async function fetchWithTimeout(url: string, init?: RequestInit): Promise<Response> {
-  return fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+async function fetchWithTimeout(url: URL, init?: RequestInit): Promise<Response> {
+  return fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
 }
 
-// Genius's search is fuzzy and often returns covers/remixes/other artists
-// above the actual match — prefer a hit whose title and artist both loosely
-// match what was asked for, falling back to the top hit if nothing does.
-async function findSongUrl(
-  title: string,
-  artistName: string,
-  accessToken: string
-): Promise<string | null> {
-  const response = await fetchWithTimeout(
-    `${GENIUS_API_BASE}/search?q=${encodeURIComponent(`${title} ${artistName}`)}`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
-  );
+async function findSongUrl(title: string, artistName: string, accessToken: string): Promise<URL | null> {
+  const query = new URL("https://api.genius.com/search");
+  query.searchParams.set("q", [title, artistName].filter(Boolean).join(" "));
+  const response = await fetchWithTimeout(query, { headers: { Authorization: "Bearer " + accessToken } });
 
-  if (!response.ok) return null;
+  if (response.status === 401 || response.status === 403) {
+    throw new LyricsUnavailableError("Genius rejected the configured access token");
+  }
+  if (!response.ok) throw new Error("Genius search returned HTTP " + response.status);
 
   const data = (await response.json()) as GeniusSearchResponse;
-  const hits = data.response.hits;
-  if (hits.length === 0) return null;
+  const requestedTitle = normalize(title);
+  const requestedArtist = normalize(artistName);
+  if (!requestedTitle) return null;
 
-  const normalizedTitle = normalize(title);
-  const normalizedArtist = normalize(artistName);
+  for (const { result } of data.response.hits) {
+    if (normalize(result.title) !== requestedTitle) continue;
+    if (
+      requestedArtist &&
+      normalize(result.primary_artist.name) !== requestedArtist &&
+      normalize(result.artist_names ?? "") !== requestedArtist
+    ) continue;
 
-  const bestMatch = hits.find(({ result }) => {
-    const hitTitle = normalize(result.title);
-    const hitArtist = normalize(result.primary_artist.name);
-    const titleMatches = hitTitle.includes(normalizedTitle) || normalizedTitle.includes(hitTitle);
-    const artistMatches =
-      normalizedArtist.length === 0 ||
-      hitArtist.includes(normalizedArtist) ||
-      normalizedArtist.includes(hitArtist);
-    return titleMatches && artistMatches;
-  });
-
-  return (bestMatch ?? hits[0]).result.url;
-}
-
-async function scrapeLyrics(url: string): Promise<string | null> {
-  const response = await fetchWithTimeout(url);
-  if (!response.ok) return null;
-
-  const html = await response.text();
-  const $ = cheerio.load(html);
-  const containers = $("[data-lyrics-container='true']");
-  if (containers.length === 0) return null;
-
-  containers.find("br").replaceWith("\n");
-
-  const sections = containers
-    .map((_, element) => $(element).text().trim())
-    .get()
-    .filter(Boolean);
-
-  let lyrics = sections.join("\n\n").trim();
-
-  // Genius renders a "37 ContributorsTranslations...<Title> Lyrics" header as
-  // plain text at the very start of the first container. Strip through the
-  // last "Lyrics" marker within a bounded prefix so a song whose actual
-  // lyrics happen to contain that word later is never touched.
-  const headerEnd = lyrics.slice(0, 200).lastIndexOf("Lyrics");
-  if (headerEnd !== -1) {
-    lyrics = lyrics.slice(headerEnd + "Lyrics".length).trimStart();
+    const url = URL.parse(result.url);
+    if (url?.origin === "https://genius.com" && !url.username && !url.password) return url;
   }
 
-  return lyrics.length > 0 ? lyrics : null;
+  return null;
+}
+
+async function readLyricsPage(url: URL): Promise<string | null> {
+  const response = await fetchWithTimeout(url);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new LyricsUnavailableError("Genius lyrics page returned HTTP " + response.status);
+
+  const $ = cheerio.load(await response.text());
+  const containers = $("[data-lyrics-container='true']");
+  containers.find("[data-exclude-from-selection='true']").remove();
+  containers.find("br").replaceWith("\n");
+
+  const lyrics = containers
+    .map((_, element) => $(element).text().trim())
+    .get()
+    .filter(Boolean)
+    .join("\n\n")
+    // Older pages include the contributor heading inside the lyrics container.
+    .replace(/^\d+\s+Contributors[^\n]{0,500}?Lyrics(?=\s|\[)/u, "")
+    .trim();
+
+  return lyrics || null;
 }
 
 export interface LyricsResult {
-  lyrics: string;
+  lyrics: string | null;
   geniusUrl: string;
 }
 
 export async function getLyrics(title: string, artistName: string): Promise<LyricsResult | null> {
-  const accessToken = process.env.GENIUS_ACCESS_TOKEN;
+  const accessToken = process.env.GENIUS_ACCESS_TOKEN?.trim();
   if (!accessToken) {
     throw new LyricsUnavailableError("GENIUS_ACCESS_TOKEN is not configured");
   }
@@ -115,8 +99,6 @@ export async function getLyrics(title: string, artistName: string): Promise<Lyri
   const url = await findSongUrl(title, artistName, accessToken);
   if (!url) return null;
 
-  const lyrics = await scrapeLyrics(url);
-  if (!lyrics) return null;
-
-  return { lyrics, geniusUrl: url };
+  const lyrics = await readLyricsPage(url);
+  return { lyrics, geniusUrl: url.href };
 }

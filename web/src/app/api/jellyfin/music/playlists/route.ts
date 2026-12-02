@@ -1,23 +1,27 @@
-import { NextResponse } from "next/server";
+import { musicPageParams } from "@/lib/musicBrowse";
+import { NextRequest, NextResponse } from "next/server";
 import { requireSession, unauthorized } from "@/lib/auth/requireSession";
 import { createPlaylist, getItems } from "@/lib/jellyfin/client";
 import { jellyfinErrorResponse } from "@/lib/jellyfin/routeErrors";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const session = await requireSession();
   if (!session) return unauthorized();
+
+  const page = musicPageParams(request.nextUrl.searchParams, 20);
 
   try {
     // Playlists aren't scoped to the music library specifically — Jellyfin
     // stores them as their own top-level item type regardless of content.
-    const { items } = await getItems(session.jellyfinUserId, session.jellyfinAccessToken, {
+    const { items, totalCount } = await getItems(session.jellyfinUserId, session.jellyfinAccessToken, {
       includeItemTypes: "Playlist",
-      limit: 20,
-      sortBy: "DateCreated",
-      sortOrder: "Descending",
+      ...page,
+      sortBy: request.nextUrl.searchParams.get("sort") === "alpha" ? "SortName" : "DateCreated",
+      sortOrder: request.nextUrl.searchParams.get("sort") === "alpha" ? page.sortOrder : "Descending",
     });
 
     return NextResponse.json({
+      totalCount,
       playlists: items.map((item) => ({
         id: item.Id,
         title: item.Name,

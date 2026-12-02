@@ -1,18 +1,13 @@
-// Server-only module. LRCLIB (lrclib.net) is a free, keyless, open database of
-// time-synced lyrics built specifically for self-hosted media apps like this
-// one — unlike Genius, it actually carries per-line timestamps, which is what
-// makes an Apple Music–style scrolling display possible. Genius (src/lib/lyrics/genius.ts)
-// stays as the plain-text fallback for tracks LRCLIB doesn't have.
+import { cleanTitle } from "./cleanTitle";
+import type { SyncedLine } from "@/lib/lyrics/estimateSync";
 
 const LRCLIB_BASE = "https://lrclib.net/api";
 const REQUEST_TIMEOUT_MS = 8000;
 
-export interface SyncedLine {
-  time: number; // seconds from track start
-  text: string;
-}
-
 interface LrclibTrack {
+  trackName: string;
+  artistName: string;
+  duration: number;
   syncedLyrics: string | null;
   plainLyrics: string | null;
 }
@@ -49,16 +44,17 @@ function parseLrc(lrc: string): SyncedLine[] {
 }
 
 function toResult(track: LrclibTrack): LrclibResult {
+  const synced = track.syncedLyrics ? parseLrc(track.syncedLyrics) : [];
   return {
-    synced: track.syncedLyrics ? parseLrc(track.syncedLyrics) : null,
-    plain: track.plainLyrics,
+    synced: synced.some((line) => line.text) ? synced : null,
+    plain: track.plainLyrics?.trim() || null,
   };
 }
 
 async function getExact(
   title: string,
   artistName: string,
-  durationSeconds: number
+  durationSeconds: number, album?: string
 ): Promise<LrclibResult | null> {
   const params = new URLSearchParams({
     track_name: title,
@@ -66,32 +62,60 @@ async function getExact(
     duration: String(Math.round(durationSeconds)),
   });
 
+  if (album) params.set("album_name", album);
   const response = await fetchWithTimeout(`${LRCLIB_BASE}/get?${params.toString()}`);
-  if (!response.ok) return null;
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("LRCLIB returned HTTP " + response.status);
 
   return toResult((await response.json()) as LrclibTrack);
 }
 
-async function search(title: string, artistName: string): Promise<LrclibResult | null> {
-  const params = new URLSearchParams({ track_name: title, artist_name: artistName });
+function normalize(value: string): string {
+  return value.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "")
+    .replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function leadArtist(name: string) {
+  return name.split(/\s+(?:feat(?:uring)?\.?|ft\.?)\s+|\s*;\s*/iu)[0].trim();
+}
+
+async function search(title: string, artistName: string, duration?: number, broad = false): Promise<LrclibResult | null> {
+  const params = broad
+    ? new URLSearchParams({ q: [title, leadArtist(artistName)].filter(Boolean).join(" ") })
+    : new URLSearchParams({ track_name: title, artist_name: artistName });
   const response = await fetchWithTimeout(`${LRCLIB_BASE}/search?${params.toString()}`);
-  if (!response.ok) return null;
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("LRCLIB returned HTTP " + response.status);
 
   const hits = (await response.json()) as LrclibTrack[];
-  if (hits.length === 0) return null;
-
-  return toResult(hits[0]);
+  const normalizedTitle = normalize(title);
+  const normalizedArtist = normalize(artistName);
+  const matches = hits.filter((track) =>
+    normalize(cleanTitle(track.trackName)) === normalizedTitle &&
+    (!normalizedArtist || normalize(leadArtist(track.artistName)) === normalize(leadArtist(artistName)))
+  );
+  const recordings = matches.filter((track) =>
+    duration === undefined || Math.abs(track.duration - duration) <= 3
+  ).map(toResult);
+  const timed = recordings.find((match) => match.synced);
+  if (timed) return timed;
+  // Another release can supply the words, but its timestamps may drift.
+  const plain = recordings.find((match) => match.plain)?.plain ??
+    matches.find((track) => track.plainLyrics?.trim())?.plainLyrics?.trim();
+  return plain ? { plain, synced: null } : null;
 }
 
 export async function getLrclibLyrics(
   title: string,
   artistName: string,
-  durationSeconds?: number
+  durationSeconds?: number, album?: string
 ): Promise<LrclibResult | null> {
-  if (durationSeconds) {
-    const exact = await getExact(title, artistName, durationSeconds);
-    if (exact && (exact.synced || exact.plain)) return exact;
-  }
+  const exact = durationSeconds
+    ? await getExact(title, artistName, durationSeconds, album)
+    : null;
+  if (exact?.synced) return exact;
 
-  return search(title, artistName);
+  if (exact?.plain) return await search(title, artistName, durationSeconds).catch(() => null) ?? exact;
+  return await search(title, artistName, durationSeconds) ??
+    await search(title, artistName, durationSeconds, true);
 }

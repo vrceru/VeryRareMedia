@@ -13,7 +13,7 @@ Self-hosted "premium streaming" front-end for a real Jellyfin server, built with
   - `SESSION_SECRET` — random hex, already generated, fine as-is for dev.
   - `COOKIE_SECURE=false` — leave false for local http dev; must become `true` once this is ever served over HTTPS.
 - Run: `npm run dev` (Turbopack). Build: `npm run build` (do this after every change — it's the fastest signal something's wrong; TypeScript errors are cheap to catch here vs. discovering at runtime).
-- **Test account**: Jellyfin user `test` / password `test12345` exists on the real server, created by the user specifically for this work. Use it for live verification — see "Verification pattern" below.
+- **Test account**: Use an authorized Jellyfin test account from the deployment owner. Keep its credentials out of source control.
 
 ### Sandboxing lesson (don't re-learn this the hard way)
 
@@ -27,7 +27,7 @@ Don't rely on the embedded Browser pane alone for auth-gated flows — cookies/s
 rm -f /tmp/lj.txt
 curl -s -c /tmp/lj.txt -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"test","password":"test12345"}'
+- Use credentials supplied through the deployment owner’s approved channel for live verification.
 curl -s -b /tmp/lj.txt http://localhost:3000/home   # should be 200, not a 307 to /signin
 curl -s -b /tmp/lj.txt http://localhost:3000/api/jellyfin/music/albums
 ```
@@ -69,9 +69,9 @@ Reconfirmed later in a different form: a Browser-pane tab that had been open a w
 
 ## Architecture patterns established this session (follow these, don't reinvent)
 
-### 1. Real-data-with-mock-fallback pattern (Album/Artist detail pages)
+### 1. Music detail pages
 
-`src/app/home/music/album/[albumId]/page.tsx` and `.../artist/[artistId]/page.tsx` both do this: try the **mock** lookup first (`getAlbumById`/`getArtistById` from `lib/music.ts`, synchronous). If that returns nothing, fetch the **real** Jellyfin data client-side and render a separate, simpler local component (`RealAlbumDetail`/`RealArtistDetail`, defined at the top of the same file) instead. This lets real and mock IDs coexist on the same route without a parallel URL scheme, and keeps the mock rendering path completely untouched (zero regression risk). Extend this same pattern for Playlist/Genre pages when you get to them.
+Album, artist, genre, and playlist detail pages load Jellyfin items through the authenticated music API. The browse pages use the same catalog and request additional pages by offset.
 
 ### 2. New real-data API routes, all under `src/app/api/jellyfin/`
 
@@ -85,7 +85,7 @@ Server-only (never import from a `"use client"` file — it reads `process.env.J
 
 ### 4. `lib/jellyfin/mappers.ts` (movies/shows) vs `lib/jellyfin/musicMappers.ts` (music) — kept separate
 
-Movies/Shows mapper produces a `MediaItem` shape consumed by the generic `MediaCard`/`MediaDetailModal`. Music mapper produces `RealAlbum`/`RealTrack`/`RealArtist` — deliberately **not** reusing the mock `Album`/`Track`/`Artist` types from `lib/music.ts`. Real playback is wired up now (`MusicPlayerContext`'s `PlayerTrack` is its own third shape, structurally compatible with `RealTrack` but decoupled from it on purpose), but the mock types from `lib/music.ts` are still around for whatever hasn't been fully migrated — check before assuming a given page is real.
+Movies/Shows mapper produces a `MediaItem` shape consumed by the generic `MediaCard`/`MediaDetailModal`. Music metadata uses `RealAlbum`, `RealTrack`, and `RealArtist` from the Jellyfin music mappers. The player accepts the structurally compatible `PlayerTrack` type.
 
 ### 5. `Row` component now supports two APIs — know which one to use
 

@@ -7,9 +7,10 @@ interface TrackListProps {
   tracks: PlayerTrack[];
   showArtist?: boolean;
   showAlbum?: boolean;
+  mobileAlbumLayout?: boolean;
 }
 
-export default function TrackList({ tracks, showArtist, showAlbum }: TrackListProps) {
+export default function TrackList({ tracks, showArtist, showAlbum, mobileAlbumLayout }: TrackListProps) {
   if (tracks.length === 0) {
     return (
       <div
@@ -33,12 +34,13 @@ export default function TrackList({ tracks, showArtist, showAlbum }: TrackListPr
     <div className="space-y-1">
       {tracks.map((track, index) => (
         <TrackRow
-          key={track.id}
+          key={`${track.id}-${index}`}
           track={track}
           index={index + 1}
           queue={tracks}
           showArtist={showArtist}
           showAlbum={showAlbum}
+          mobileAlbumLayout={mobileAlbumLayout}
         />
       ))}
     </div>

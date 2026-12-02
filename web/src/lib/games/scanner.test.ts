@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { resolveDownloadTarget, type GameEntry } from "@/lib/games/scanner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAllGames, resolveDownloadTarget, type GameEntry } from "@/lib/games/scanner";
 
 // Real disk I/O against a scratch temp directory, same approach as
 // wishlist.test.ts — this module's whole job is reading a real directory tree.
@@ -12,11 +12,6 @@ function entryFor(entryPath: string, directFile: string | null = null): GameEntr
     title: "Test Game",
     platform: "PS2",
     genreIds: [],
-    releaseYear: 2004,
-    developer: "Unknown",
-    rating: "Everyone",
-    players: "1 Player",
-    description: "A PS2 title in the library.",
     entryPath,
     directFile,
     hasCover: false,
@@ -110,4 +105,27 @@ describe("resolveDownloadTarget", () => {
   it("returns null for an empty game folder", async () => {
     expect(await resolveDownloadTarget(entryFor(scratchDir))).toBeNull();
   });
+});
+
+it("only lists game metadata supplied by the library", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "vrm-game-metadata-"));
+  vi.stubEnv("GAMES_LIBRARY_PATH", root);
+  try {
+    const platform = path.join(root, "PS2");
+    const folder = path.join(platform, "With metadata");
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, "game.json"), JSON.stringify({ releaseYear: 2003, rating: "Teen" }));
+    await writeFile(path.join(folder, "Disc.iso"), "rom");
+    await writeFile(path.join(platform, "Without metadata.iso"), "rom");
+    const games = await getAllGames();
+    expect(games.find((game) => game.title === "With metadata")).toMatchObject({ releaseYear: 2003, rating: "Teen" });
+    const flat = games.find((game) => game.title === "Without metadata");
+    expect(flat).toBeDefined();
+    expect(flat?.rating).toBeUndefined();
+    expect(flat?.players).toBeUndefined();
+    expect(flat?.releaseYear).toBeUndefined();
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
+  }
 });

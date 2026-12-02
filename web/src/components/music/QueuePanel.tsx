@@ -1,9 +1,11 @@
 "use client";
 
+import { motion } from "framer-motion";
 import { useState } from "react";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import { CloseIcon } from "@/components/music/icons";
 import QueueTrackRow from "@/components/music/QueueTrackRow";
+import UpcomingQueue from "@/components/music/UpcomingQueue";
 
 type QueueTab = "queue" | "recent";
 
@@ -12,12 +14,8 @@ export default function QueuePanel() {
     isQueueOpen,
     closeQueue,
     currentTrack,
-    upNext,
     recentlyPlayed,
-    queue,
     playTrack,
-    moveQueueItem,
-    removeFromQueue,
   } = useMusicPlayer();
   const [tab, setTab] = useState<QueueTab>("queue");
 
@@ -68,7 +66,7 @@ export default function QueuePanel() {
         </button>
       </div>
 
-      <div className="scrollbar-gold min-h-0 flex-1 overflow-y-auto p-3">
+      <motion.div layoutScroll className="scrollbar-gold min-h-0 flex-1 overflow-y-auto p-3">
         {tab === "queue" ? (
           <>
             {currentTrack && (
@@ -85,24 +83,7 @@ export default function QueuePanel() {
                 Next Up
               </h3>
 
-              {upNext.length > 0 ? (
-                <div className="space-y-1">
-                  {upNext.map((track, index) => (
-                    <QueueTrackRow
-                      key={track.id}
-                      track={track}
-                      onPlay={() => playTrack(track, queue)}
-                      onMoveUp={() => moveQueueItem(track.id, "up")}
-                      onMoveDown={() => moveQueueItem(track.id, "down")}
-                      onRemove={() => removeFromQueue(track.id)}
-                      disableMoveUp={index === 0}
-                      disableMoveDown={index === upNext.length - 1}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <p className="px-3 text-sm text-white/40">Nothing queued after this.</p>
-              )}
+              <UpcomingQueue />
             </div>
           </>
         ) : recentlyPlayed.length > 0 ? (
@@ -114,7 +95,7 @@ export default function QueuePanel() {
         ) : (
           <p className="px-3 text-sm text-white/40">Nothing played yet.</p>
         )}
-      </div>
+      </motion.div>
     </aside>
   );
 }

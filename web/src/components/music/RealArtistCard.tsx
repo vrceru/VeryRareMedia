@@ -6,7 +6,7 @@ import { cardGradientFor, initialsFor } from "@/lib/backdrop";
 import { useImageWithFallbacks } from "@/lib/hooks/useImageWithFallbacks";
 import type { RealArtist } from "@/lib/jellyfin/musicMappers";
 
-export default function RealArtistCard({ artist }: { artist: RealArtist }) {
+export default function RealArtistCard({ artist, compact = false }: { artist: RealArtist; compact?: boolean }) {
   const { attachRef, src, exhausted, onError } = useImageWithFallbacks([`/api/jellyfin/image/${artist.id}`]);
 
   return (
@@ -43,13 +43,13 @@ export default function RealArtistCard({ artist }: { artist: RealArtist }) {
         )}
 
         {exhausted && (
-          <div className="flex h-full items-center justify-center text-2xl font-semibold tracking-tight text-white/10">
+          <div className={`flex h-full items-center justify-center text-2xl font-semibold tracking-tight ${compact ? "text-white/55" : "text-white/10"}`}>
             {initialsFor(artist.name)}
           </div>
         )}
       </motion.div>
 
-      <p className="mt-3 truncate text-sm font-medium text-white">{artist.name}</p>
+      <p className={`font-medium text-white ${compact ? "mt-2 line-clamp-2 wrap-break-word text-xs leading-snug" : "mt-3 truncate text-sm"}`}>{artist.name}</p>
     </Link>
   );
 }

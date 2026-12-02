@@ -6,14 +6,34 @@ import {
   getRoomSnapshot,
   joinRoom,
   setQueue,
+  setRoomSpectrum,
 } from "@/lib/listenParty/store";
 import type { ListenPartyTrack } from "@/lib/listenParty/types";
+import { sharedSpectrumFrom } from "@/lib/audio/spectrum";
 
 const ALICE = { jellyfinUserId: "alice-id", jellyfinUsername: "alice" };
 
 function track(id: string, title: string): ListenPartyTrack {
   return { id, title };
 }
+
+describe("room Spectrum", () => {
+  it("allows only a joined host to set the scene and includes it in reconnect snapshots", () => {
+    const { roomCode } = createRoom([track("t1", "One")], 0, ALICE.jellyfinUserId);
+    const guest = { jellyfinUserId: "guest-id", jellyfinUsername: "guest" };
+    const scene = sharedSpectrumFrom({ scene: "hyperspace", quality: "high", reducedMotion: true });
+    expect(scene).not.toHaveProperty("quality");
+    expect(scene).not.toHaveProperty("reducedMotion");
+    expect(setRoomSpectrum(roomCode, ALICE.jellyfinUserId, scene)).toBe(false);
+    joinRoom(roomCode, ALICE);
+    joinRoom(roomCode, guest);
+    expect(setRoomSpectrum(roomCode, guest.jellyfinUserId, scene)).toBe(false);
+    expect(setRoomSpectrum(roomCode, ALICE.jellyfinUserId, scene)).toBe(true);
+    expect(getRoomSnapshot(roomCode)?.spectrum).toEqual(scene);
+    expect(setRoomSpectrum(roomCode, ALICE.jellyfinUserId, null)).toBe(true);
+    expect(getRoomSnapshot(roomCode)?.spectrum).toBeNull();
+  });
+});
 
 describe("createRoom", () => {
   it("seeds the room with the given queue and starts playing from queueIndex", () => {
@@ -99,6 +119,20 @@ describe("setQueue", () => {
     const queue = [track("t1", "One"), track("t2", "Two")];
     expect(setQueue(roomCode, ALICE.jellyfinUserId, queue, Number.NaN)?.queueIndex).toBe(0);
     expect(getRoomSnapshot(roomCode)?.queueIndex).toBe(0);
+  });
+
+  it("keeps the current playback state when only the upcoming queue changes", () => {
+    const first = track("t1", "One");
+    const { roomCode } = createRoom([first, track("t2", "Two")], 0);
+    joinRoom(roomCode, ALICE);
+    applyPlaybackAction(roomCode, ALICE.jellyfinUserId, { type: "pause", positionSeconds: 42 });
+
+    setQueue(roomCode, ALICE.jellyfinUserId, [first, track("t3", "Three")], 0);
+
+    expect(getRoomSnapshot(roomCode)?.playback).toMatchObject({
+      isPlaying: false,
+      positionSeconds: 42,
+    });
   });
 });
 

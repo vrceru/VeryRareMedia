@@ -12,6 +12,7 @@ export default function LibraryModeSwitcher({ modes, active, onChange }: Library
       {modes.map((mode) => (
         <button
           key={mode.id}
+          aria-pressed={active === mode.id}
           onClick={() => onChange(mode.id)}
           className={`
             rounded-full

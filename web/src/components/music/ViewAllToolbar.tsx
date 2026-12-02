@@ -1,7 +1,7 @@
 "use client";
 
 import SearchIcon from "@/components/ui/SearchIcon";
-import type { MusicSortOption } from "@/lib/music";
+import { RELEASE_SORTS, type MusicSortOption } from "@/lib/music";
 
 interface ViewAllToolbarProps {
   query: string;
@@ -12,6 +12,7 @@ interface ViewAllToolbarProps {
   onGenreFilterChange?: (value: string | null) => void;
   genres?: { id: string; name: string }[];
   placeholder?: string;
+  sortOptions?: MusicSortOption[];
 }
 
 const SORT_LABELS: Record<MusicSortOption, string> = {
@@ -19,6 +20,8 @@ const SORT_LABELS: Record<MusicSortOption, string> = {
   "title-desc": "Title Z–A",
   newest: "Newest",
   oldest: "Oldest",
+  added: "Recently added",
+  popular: "Popular",
 };
 
 export default function ViewAllToolbar({
@@ -29,6 +32,7 @@ export default function ViewAllToolbar({
   genreFilter,
   onGenreFilterChange,
   genres,
+  sortOptions = RELEASE_SORTS,
   placeholder = "Search...",
 }: ViewAllToolbarProps) {
   return (
@@ -71,33 +75,37 @@ export default function ViewAllToolbar({
         />
       </div>
 
-      <select
-        value={sort}
-        onChange={(event) => onSortChange(event.target.value as MusicSortOption)}
-        className="
-          rounded-full
-          border
-          border-white/10
-          bg-black/20
-          px-4
-          py-3
-          text-sm
-          text-white/70
-          backdrop-blur-xl
-          transition
-          hover:border-white/20
-          focus:outline-none
-        "
-      >
-        {Object.entries(SORT_LABELS).map(([value, label]) => (
-          <option key={value} value={value} className="bg-black text-white">
-            {label}
-          </option>
-        ))}
-      </select>
+      {sortOptions.length > 0 && (
+        <select
+          aria-label="Sort order"
+          value={sort}
+          onChange={(event) => onSortChange(event.target.value as MusicSortOption)}
+          className="
+            rounded-full
+            border
+            border-white/10
+            bg-black/20
+            px-4
+            py-3
+            text-sm
+            text-white/70
+            backdrop-blur-xl
+            transition
+            hover:border-white/20
+            focus:outline-none
+          "
+        >
+          {sortOptions.map((value) => (
+            <option key={value} value={value} className="bg-black text-white">
+              {SORT_LABELS[value]}
+            </option>
+          ))}
+        </select>
+      )}
 
       {genres && onGenreFilterChange && (
         <select
+          aria-label="Filter by genre"
           value={genreFilter ?? ""}
           onChange={(event) => onGenreFilterChange(event.target.value || null)}
           className="

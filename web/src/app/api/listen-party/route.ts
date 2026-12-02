@@ -50,6 +50,6 @@ export async function POST(request: Request) {
 
   const queueIndex = typeof rawIndex === "number" ? rawIndex : 0;
 
-  const room = createRoom(queue, queueIndex);
+  const room = createRoom(queue, queueIndex, session.jellyfinUserId);
   return NextResponse.json({ roomCode: room.roomCode }, { status: 201 });
 }

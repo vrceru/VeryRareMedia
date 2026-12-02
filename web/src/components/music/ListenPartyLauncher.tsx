@@ -1,15 +1,24 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import { UsersIcon } from "@/components/music/icons";
 
 type LauncherMode = "start" | "join";
 
-export default function ListenPartyLauncher() {
+interface Props {
+  hudTriggerClassName?: string;
+  inline?: boolean;
+  playerButton?: boolean;
+  onNavigate?: () => void;
+}
+
+export default function ListenPartyLauncher({ hudTriggerClassName, inline = false, playerButton = false, onNavigate }: Props) {
   const router = useRouter();
   const { currentTrack, queue, queueIndex } = useMusicPlayer();
+  const panelId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<LauncherMode>("start");
@@ -48,9 +57,11 @@ export default function ListenPartyLauncher() {
         await navigator.clipboard.writeText(shareUrl).catch(() => {});
       }
       close();
+      onNavigate?.();
       router.push(`/home/music?party=${roomCode}`);
     } catch {
       setError("Couldn't start a listen party. Try again.");
+    } finally {
       setStarting(false);
     }
   }
@@ -60,16 +71,28 @@ export default function ListenPartyLauncher() {
     const code = joinCode.trim().toUpperCase();
     if (!code) return;
     close();
+    onNavigate?.();
     router.push(`/home/music?party=${code}`);
   }
 
   return (
-    <div className="relative px-4 pb-3">
+    <div
+      className={inline ? "" : hudTriggerClassName ? "contents" : "relative px-4 pb-3"}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !open) return;
+        event.stopPropagation();
+        close();
+        triggerRef.current?.focus();
+      }}
+    >
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => (open ? close() : setOpen(true))}
         aria-expanded={open}
-        className="
+        aria-label={playerButton ? "Sessions" : undefined}
+        aria-controls={open ? panelId : undefined}
+        className={hudTriggerClassName ?? `
           flex
           w-full
           items-center
@@ -86,19 +109,17 @@ export default function ListenPartyLauncher() {
           transition
           hover:border-[#D4AF37]/40
           hover:text-white
-        "
+        `}
       >
-        <UsersIcon className="h-4 w-4" />
-        Listen Together
+        <UsersIcon className={hudTriggerClassName ? "size-5 text-[#F3C969]" : "h-4 w-4"} />
+        {!playerButton && (hudTriggerClassName ? "Sessions" : "Listen Together")}
       </button>
 
       {open && (
         <div
-          className="
-            absolute
-            left-4
-            right-4
-            top-full
+          id={panelId}
+          className={`
+            ${inline ? "relative" : "absolute top-full"}
             z-20
             mt-2
             rounded-xl
@@ -108,7 +129,8 @@ export default function ListenPartyLauncher() {
             p-3
             shadow-[0_20px_50px_rgba(0,0,0,0.6)]
             backdrop-blur-2xl
-          "
+            ${hudTriggerClassName && !inline ? "inset-x-0 mx-auto max-w-md" : !inline ? "inset-x-4" : ""}
+          `}
         >
           <div className="mb-3 flex gap-1 rounded-lg bg-white/5 p-1">
             <button
@@ -168,6 +190,7 @@ export default function ListenPartyLauncher() {
               <input
                 type="text"
                 value={joinCode}
+                aria-label="Session code"
                 onChange={(event) => setJoinCode(event.target.value)}
                 placeholder="Enter code"
                 maxLength={6}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import MediaIcon from "@/components/branding/MediaIcon";
@@ -109,29 +109,34 @@ function RoomListItem({ room, onJoin }: { room: WatchPartyRoomSummary; onJoin: (
 }
 
 interface HeaderProps {
+  profile: ReactNode;
   query: string;
   onQueryChange: (value: string) => void;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
+  partyMenuOpen: boolean;
+  setPartyMenuOpen: Dispatch<SetStateAction<boolean>>;
 }
 
 const SEARCH_DEBOUNCE_MS = 300;
 
 export default function Header({
+  profile,
   query,
   onQueryChange,
   sidebarOpen,
   onToggleSidebar,
+  partyMenuOpen,
+  setPartyMenuOpen,
 }: HeaderProps) {
   const router = useRouter();
   const { openItem } = useMediaModal();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
   const [results, setResults] = useState<SearchResults>(EMPTY_RESULTS);
   const [searching, setSearching] = useState(false);
   const [resultsOpen, setResultsOpen] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
-  const [partyMenuOpen, setPartyMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [partyMode, setPartyMode] = useState<"start" | "join">("start");
   const [partyCode, setPartyCode] = useState("");
   const [joiningParty, setJoiningParty] = useState(false);
@@ -143,6 +148,10 @@ export default function Header({
   const [activeRooms, setActiveRooms] = useState<WatchPartyRoomSummary[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const partyBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (mobileSearchOpen) searchInputRef.current?.focus();
+  }, [mobileSearchOpen]);
 
   const trimmedQuery = query.trim();
   const [syncedQuery, setSyncedQuery] = useState(trimmedQuery);
@@ -194,7 +203,7 @@ export default function Header({
 
     document.addEventListener("mousedown", handlePointerDown);
     return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, []);
+  }, [setPartyMenuOpen]);
 
   const trimmedPartyQuery = partyQuery.trim();
   const [syncedPartyQuery, setSyncedPartyQuery] = useState(trimmedPartyQuery);
@@ -352,15 +361,14 @@ export default function Header({
 
   const hasResults = results.items.length > 0 || results.albums.length > 0 || results.artists.length > 0;
 
-  async function handleSignOut() {
-    setSigningOut(true);
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    window.location.href = "/signin";
-  }
-
   return (
     <header
-      className="
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        setMobileSearchOpen(false);
+        setPartyMenuOpen(false);
+      }}
+      className={`
         fixed
         left-0
         top-0
@@ -369,13 +377,16 @@ export default function Header({
         h-24
         w-full
         items-center
-        gap-6
+        gap-x-2 sm:gap-4 lg:gap-6
         border-b
         border-white/10
         bg-black/20
-        px-8
+        px-4 sm:px-8
         backdrop-blur-2xl
-      "
+        hud:justify-center hud:h-[calc(3.25rem+env(safe-area-inset-top))]
+        hud:border-none hud:bg-transparent hud:backdrop-filter-none
+        hud:pt-[env(safe-area-inset-top)] ${partyMenuOpen ? "hud:z-[60]" : ""}
+      `}
     >
 
       {/* Menu Button */}
@@ -402,6 +413,7 @@ export default function Header({
           transition
           hover:bg-black/30
           hover:text-white
+          hud:hidden
         "
       >
         {sidebarOpen ? "✕" : "☰"}
@@ -411,29 +423,42 @@ export default function Header({
       {/* VRM Logo */}
       <div
         className="
-          flex
-          h-24
+          col-start-2 row-start-1 flex
+          h-12 sm:h-24 hud:h-auto
           w-auto
           shrink-0
           items-center
-          justify-center
+          justify-start sm:justify-center
+          hud:[&>div]:h-12 hud:[&_img]:max-w-full hud:[&_img]:h-auto hud:[&_img]:max-h-8
+          hud:[&_img]:drop-shadow-[0_0_5px_#fff4]
         "
       >
         <MediaIcon />
       </div>
 
+      <button
+        type="button"
+        aria-label={mobileSearchOpen ? "Close search" : "Search"}
+        aria-expanded={mobileSearchOpen}
+        onClick={() => setMobileSearchOpen((open) => !open)}
+        className="absolute right-[max(0.5rem,env(safe-area-inset-right))] bottom-1 hidden size-11 items-center justify-center rounded-full text-white drop-shadow-md focus-visible:outline-white hud:flex"
+      >
+        {mobileSearchOpen ? <span aria-hidden="true" className="text-xl">×</span> : <SearchIcon className="size-5" />}
+      </button>
 
       {/* Search */}
       <div
-        className="
+        className={`
           flex
-          flex-1
+          col-span-4 row-start-2 min-w-0 flex-1
           items-center
           justify-center
           gap-3
-        "
+          hud:absolute hud:inset-x-3 hud:top-full hud:pt-1
+          ${mobileSearchOpen ? "hud:flex" : "hud:hidden"}
+        `}
       >
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="hidden shrink-0 items-center gap-1.5 sm:flex hud:hidden">
           <button
             type="button"
             onClick={() => router.back()}
@@ -537,6 +562,7 @@ export default function Header({
             <SearchIcon className="h-4 w-4 shrink-0 text-white/40" />
 
             <input
+              ref={searchInputRef}
               type="text"
               value={query}
               onChange={(event) => {
@@ -725,7 +751,7 @@ export default function Header({
 
 
       {/* Watch Together */}
-      <div ref={partyBoxRef} className="relative shrink-0">
+      <div ref={partyBoxRef} className="relative col-start-3 row-start-1 shrink-0">
         <button
           onClick={() => setPartyMenuOpen((open) => !open)}
           aria-label="Watch Together"
@@ -746,6 +772,7 @@ export default function Header({
             transition
             hover:bg-black/30
             hover:text-white
+            hud:hidden
           "
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
@@ -755,7 +782,7 @@ export default function Header({
 
         {partyMenuOpen && (
           <div
-            className="
+            className={`
               absolute
               right-0
               top-14
@@ -767,8 +794,16 @@ export default function Header({
               p-4
               shadow-[0_20px_60px_rgba(0,0,0,0.6)]
               backdrop-blur-2xl
-            "
+              hud:fixed hud:top-auto hud:right-[max(0.75rem,env(safe-area-inset-right))]
+              hud:bottom-[var(--vrm-dock-inset)] hud:left-[max(0.75rem,env(safe-area-inset-left))]
+              hud:w-auto hud:max-w-md hud:mx-auto hud:max-h-[calc(100dvh-7rem)] hud:overflow-y-auto
+              hud:bg-black/80
+            `}
           >
+            <div className="mb-2 hidden items-center justify-between hud:flex">
+              <h2 className="font-semibold">Watch Together</h2>
+              <button type="button" className="size-11 rounded-full text-xl hover:bg-white/10" aria-label="Close Watch Together" onClick={() => setPartyMenuOpen(false)}>×</button>
+            </div>
             <div className="mb-3 flex rounded-full border border-white/10 bg-white/5 p-1">
               <button
                 type="button"
@@ -968,75 +1003,7 @@ export default function Header({
         )}
       </div>
 
-      {/* Profile */}
-      <div className="relative shrink-0">
-        <button
-          onClick={() => setMenuOpen((open) => !open)}
-          aria-label="Profile"
-          title="Profile"
-          aria-expanded={menuOpen}
-          className="
-            flex
-            h-11
-            w-11
-            items-center
-            justify-center
-            rounded-full
-            border
-            border-[#D4AF37]/40
-            bg-gradient-to-b
-            from-[#D4AF37]/20
-            to-black
-            text-sm
-            font-semibold
-            text-[#D4AF37]
-            backdrop-blur-xl
-            transition
-            hover:border-[#D4AF37]/70
-            hover:bg-[#D4AF37]/10
-          "
-        >
-          P
-        </button>
-
-        {menuOpen && (
-          <div
-            className="
-              absolute
-              right-0
-              top-14
-              w-44
-              overflow-hidden
-              rounded-xl
-              border
-              border-white/10
-              bg-black/90
-              py-1
-              backdrop-blur-2xl
-            "
-          >
-            <button
-              onClick={handleSignOut}
-              disabled={signingOut}
-              className="
-                w-full
-                px-4
-                py-2.5
-                text-left
-                text-sm
-                text-white/80
-                transition
-                hover:bg-white/5
-                hover:text-white
-                disabled:opacity-50
-              "
-            >
-              {signingOut ? "Signing out..." : "Sign Out"}
-            </button>
-          </div>
-        )}
-      </div>
-
+      {profile && <div className="hud:hidden">{profile}</div>}
     </header>
   );
 }

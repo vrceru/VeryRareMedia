@@ -2,6 +2,8 @@
 // browser hook. Never import store.ts (server-only) from here or from any
 // "use client" file — that would pull node:crypto into a client bundle.
 
+import type { SharedSpectrum } from "@/lib/audio/spectrum";
+
 export interface ListenPartyParticipant {
   jellyfinUserId: string;
   jellyfinUsername: string;
@@ -42,6 +44,8 @@ export interface ListenPartyRoomSnapshot {
   participants: ListenPartyParticipant[];
   chatLog: ListenPartyChatMessage[];
   playback: ListenPartyPlaybackState;
+  hostId?: string;
+  spectrum?: SharedSpectrum | null;
 }
 
 export type ListenPartyEvent =
@@ -49,6 +53,7 @@ export type ListenPartyEvent =
   | { type: "participant-joined"; participant: ListenPartyParticipant }
   | { type: "participant-left"; jellyfinUserId: string }
   | { type: "playback"; state: ListenPartyPlaybackState }
+  | { type: "spectrum"; settings: SharedSpectrum | null }
   | { type: "queue"; queue: ListenPartyTrack[]; queueIndex: number }
   | { type: "chat"; message: ListenPartyChatMessage };
 

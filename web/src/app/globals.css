@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@custom-variant hud {
+  @media (width < 40rem), (orientation: landscape) and (pointer: coarse) and (height <= 32rem) and (width <= 64rem) {
+    @slot;
+  }
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
@@ -48,4 +54,34 @@ body {
 
 .scrollbar-gold::-webkit-scrollbar-thumb:hover {
   background-color: rgba(212, 175, 55, 0.7);
+}
+
+.music-volume-slider {
+  appearance: none;
+}
+
+.music-volume-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: #d4af37;
+}
+
+.music-volume-slider::-moz-range-thumb {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 0;
+  border-radius: 50%;
+  background: #d4af37;
+}
+
+.music-volume-slider::-moz-range-track {
+  background: transparent;
+}
+
+@media (forced-colors: active) {
+  .music-volume-slider {
+    appearance: auto;
+  }
 }

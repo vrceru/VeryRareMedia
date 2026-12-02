@@ -1,7 +1,9 @@
-import type { SyncedLine } from "@/lib/lyrics/lrclib";
+export interface SyncedLine {
+  time: number;
+  text: string;
+}
 
-// Fallback for tracks with no real per-line timing anywhere (LRCLIB has none,
-// only Genius's full-text lyrics exist). Spreads lines evenly across the
+// Genius lyrics lack per-line timing. This spreads the lines evenly across the
 // track's duration so the scrolling display still works for every song —
 // callers must label this "estimated", never present it as real sync, since
 // it has no relationship to where the words actually fall in the recording.

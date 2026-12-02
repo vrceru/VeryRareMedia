@@ -200,6 +200,7 @@ export interface JellyfinItem {
   IndexNumber?: number;
   ParentIndexNumber?: number;
   AlbumArtist?: string;
+  Artists?: string[];
   Album?: string;
   AlbumId?: string;
   // Series only: number of seasons / total episodes below this item.
@@ -318,6 +319,7 @@ export async function getMusicLibrary(
 export interface GetItemsParams {
   parentId?: string;
   includeItemTypes?: string;
+  years?: string;
   searchTerm?: string;
   artistIds?: string;
   genreIds?: string;
@@ -338,6 +340,7 @@ export async function getItems(
   if (params.parentId) search.set("ParentId", params.parentId);
   if (params.includeItemTypes) search.set("IncludeItemTypes", params.includeItemTypes);
   if (params.searchTerm) search.set("SearchTerm", params.searchTerm);
+  if (params.years) search.set("Years", params.years);
   if (params.artistIds) search.set("ArtistIds", params.artistIds);
   if (params.genreIds) search.set("GenreIds", params.genreIds);
   if (params.filters) search.set("Filters", params.filters);
@@ -364,7 +367,7 @@ export async function getItems(
 export async function getArtists(
   userId: string,
   accessToken: string,
-  params: { parentId?: string; genreIds?: string; filters?: string; limit?: number; startIndex?: number } = {}
+  params: { parentId?: string; genreIds?: string; filters?: string; limit?: number; startIndex?: number; searchTerm?: string; sortOrder?: "Ascending" | "Descending" } = {}
 ): Promise<{ items: JellyfinItem[]; totalCount: number }> {
   const search = new URLSearchParams({ userId });
   if (params.parentId) search.set("ParentId", params.parentId);
@@ -372,8 +375,9 @@ export async function getArtists(
   if (params.filters) search.set("Filters", params.filters);
   search.set("Limit", String(params.limit ?? 40));
   if (params.startIndex) search.set("StartIndex", String(params.startIndex));
+  if (params.searchTerm) search.set("SearchTerm", params.searchTerm);
   search.set("SortBy", "SortName");
-  search.set("SortOrder", "Ascending");
+  search.set("SortOrder", params.sortOrder ?? "Ascending");
   search.set("Fields", "Overview,Genres");
 
   const response = await jellyfinFetch(`/Artists?${search.toString()}`, {
@@ -392,11 +396,13 @@ export async function getGenres(
   userId: string,
   accessToken: string,
   parentId: string,
-  limit = 20
-): Promise<JellyfinItem[]> {
-  const search = new URLSearchParams({ userId, ParentId: parentId, Limit: String(limit) });
+  page: Pick<GetItemsParams, "limit" | "startIndex" | "searchTerm" | "sortOrder"> = {}
+): Promise<{ items: JellyfinItem[]; totalCount: number }> {
+  const search = new URLSearchParams({ userId, ParentId: parentId, Limit: String(page.limit ?? 20) });
+  if (page.startIndex) search.set("StartIndex", String(page.startIndex));
+  if (page.searchTerm) search.set("SearchTerm", page.searchTerm);
   search.set("SortBy", "SortName");
-  search.set("SortOrder", "Ascending");
+  search.set("SortOrder", page.sortOrder ?? "Ascending");
 
   const response = await jellyfinFetch(`/Genres?${search.toString()}`, {
     headers: authHeaders(accessToken),
@@ -405,7 +411,7 @@ export async function getGenres(
   await throwIfNotOk(response, "Failed to load genres");
 
   const data = (await response.json()) as JellyfinItemsResult;
-  return data.Items;
+  return { items: data.Items, totalCount: data.TotalRecordCount };
 }
 
 export async function getItem(
@@ -793,4 +799,23 @@ export async function fetchImage(
   return jellyfinFetch(`/Items/${itemId}/Images/${type}`, {
     headers: authHeaders(accessToken),
   });
+}
+
+export async function getLibraryLyrics(itemId: string, accessToken: string) {
+  const response = await jellyfinFetch(`/Audio/${encodeURIComponent(itemId)}/Lyrics`, {
+    headers: { "X-Emby-Authorization": authorizationHeader(accessToken) },
+  });
+  if (response.status === 404) return null;
+  await throwIfNotOk(response, "Library lyrics lookup failed");
+  const data = await response.json() as {
+    Metadata?: { IsSynced?: boolean };
+    Lyrics?: { Start?: number; Text?: string }[];
+  };
+  const lines = data.Lyrics?.filter(line => line.Text?.trim());
+  if (!lines?.length) return null;
+  const synced = data.Metadata?.IsSynced === true && lines.every(line => Number.isFinite(line.Start));
+  return {
+    synced: lines.map(line => ({ time: (line.Start ?? 0) / 10_000_000, text: line.Text!.trim() })),
+    precision: synced ? "synced" : "estimated",
+  };
 }

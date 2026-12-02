@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { formatTimecode } from "@/lib/playback";
+import { lookupMetadata } from "@/lib/lyrics/cleanTitle";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
+import hud from "@/components/media/browse/MobileHud.module.css";
 import { useTrackFavorite } from "@/components/music/useTrackFavorite";
 import ProgressBar from "@/components/music/ProgressBar";
 import TrackArt from "@/components/music/TrackArt";
@@ -91,6 +93,7 @@ function useDraggable(defaultPosition: { x: number; y: number }) {
 
 export default function NowPlayingBar() {
   const {
+    isExpanded,
     currentTrack,
     isPlaying,
     shuffle,
@@ -188,6 +191,42 @@ export default function NowPlayingBar() {
   }
 
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const volumePercent = isMuted ? 0 : volume;
+  const mobileTrack = lookupMetadata(currentTrack.title, currentTrack.artistName ?? "");
+  const phoneBar = !isExpanded && (
+    <section
+      aria-label="Mini-player"
+      className={`${hud.mini} ${hud.glass} z-[55] hidden grid-cols-[3rem_minmax(0,1fr)_3rem] items-center gap-2 overflow-hidden rounded-[1.35rem] px-2 py-1.5 hud:grid`}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          setNowPlayingPanel("lyrics");
+          expandPlayer();
+        }}
+        aria-label="Open lyrics from album artwork"
+        title="Open lyrics"
+        className="relative size-12 rounded-lg focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
+      >
+        <TrackArt albumId={currentTrack.albumId} title={mobileTrack.title} className="size-full text-xs" />
+        <span aria-hidden className="absolute right-0 bottom-0 grid size-5 place-items-center rounded-tl-md bg-black/90 text-[#D4AF37]">
+          <LyricsIcon className="size-3" />
+        </span>
+      </button>
+      <button type="button" onClick={expandPlayer} aria-label="Open Now Playing" className="min-w-0 self-stretch rounded px-1 text-left focus-visible:outline-2 focus-visible:outline-[#D4AF37]">
+        <span className="block truncate text-sm font-semibold">{mobileTrack.title}</span>
+        <span className={`block truncate text-xs ${playbackError ? "text-red-300" : "text-white/65"}`}>
+          {playbackError ?? (mobileTrack.artist || "Unknown Artist")}
+        </span>
+      </button>
+      <button type="button" onClick={togglePlayPause} aria-label={isPlaying ? "Pause" : "Play"} className="grid size-12 place-items-center rounded-full bg-white text-black focus-visible:outline-2 focus-visible:outline-[#D4AF37]">
+        {isPlaying ? <PauseIcon className="size-5" /> : <PlayIcon className="ml-0.5 size-5" />}
+      </button>
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0">
+        <ProgressBar progress={progressPercent} className="h-0.5 rounded-none" />
+      </div>
+    </section>
+  );
 
   const pipPortal = pipWindow
     ? createPortal(
@@ -199,6 +238,7 @@ export default function NowPlayingBar() {
   if (isCompactBar && pipWindow) {
     return (
       <>
+        {phoneBar}
         <div
           className="
             fixed
@@ -215,6 +255,7 @@ export default function NowPlayingBar() {
             px-6
             py-3
             backdrop-blur-2xl
+            hud:hidden
           "
         >
           <TrackArt
@@ -259,6 +300,8 @@ export default function NowPlayingBar() {
 
   if (showMiniPlayer) {
     return (
+      <>
+      {phoneBar}
       <div
         {...drag.handlers}
         style={drag.style}
@@ -279,6 +322,7 @@ export default function NowPlayingBar() {
           p-3
           shadow-[0_20px_50px_rgba(0,0,0,0.6)]
           backdrop-blur-2xl
+          hud:hidden
         "
       >
         <TrackArt
@@ -343,10 +387,13 @@ export default function NowPlayingBar() {
           <MiniPlayerIcon className="h-4 w-4" />
         </button>
       </div>
+      </>
     );
   }
 
   return (
+    <>
+    {phoneBar}
     <div
       className="
         fixed
@@ -360,6 +407,7 @@ export default function NowPlayingBar() {
         px-6
         py-3
         backdrop-blur-2xl
+        hud:hidden
       "
     >
       <div className="mx-auto flex max-w-[1600px] items-center gap-4">
@@ -395,7 +443,7 @@ export default function NowPlayingBar() {
           </button>
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-2 max-sm:flex-none">
           <div className="hidden items-center gap-5 md:flex">
             <button
               onClick={toggleShuffle}
@@ -535,11 +583,14 @@ export default function NowPlayingBar() {
               type="range"
               min={0}
               max={100}
-              value={isMuted ? 0 : volume}
+              value={volumePercent}
               onChange={(event) => setVolume(Number(event.target.value))}
               aria-label="Volume"
               title="Volume"
-              className="h-1 w-20 cursor-pointer appearance-none rounded-full bg-white/20 accent-[#D4AF37]"
+              className="music-volume-slider h-1 w-20 cursor-pointer rounded-full"
+              style={{
+                backgroundImage: `linear-gradient(to right, #D4AF37 ${volumePercent}%, rgb(255 255 255 / 15%) ${volumePercent}%)`,
+              }}
             />
           </div>
 
@@ -564,5 +615,6 @@ export default function NowPlayingBar() {
         </div>
       </div>
     </div>
+    </>
   );
 }

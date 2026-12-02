@@ -1,58 +1,42 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useMusicLibrary } from "@/lib/hooks/useMusicLibrary";
 
-// Real per-account state — an artist is "followed" iff it's a Jellyfin
-// favorite (the same generic FavoriteItems endpoint the Watchlist and Liked
-// Songs buttons use; Jellyfin doesn't restrict it by item type). Fetches the
-// current favorited-artist list once per mount and mirrors it optimistically
-// on toggle, the same pattern useTrackFavorite uses for a single item.
+const CHANGE_EVENT = "music-artist-follow-changed";
+
 export function useFollowedArtists() {
-  const [followedIds, setFollowedIds] = useState<string[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  const { artists, status } = useMusicLibrary("following", null, false, revision);
 
   useEffect(() => {
-    let cancelled = false;
-
-    fetch("/api/jellyfin/music/favorites/artists")
-      .then((res) => (res.ok ? res.json() : { artists: [] }))
-      .then((data: { artists: { id: string }[] }) => {
-        if (!cancelled) setFollowedIds(data.artists.map((artist) => artist.id));
-      })
-      .catch(() => {
-        if (!cancelled) setFollowedIds([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoaded(true);
-      });
-
-    return () => {
-      cancelled = true;
-    };
+    const refresh = () => setRevision((value) => value + 1);
+    window.addEventListener(CHANGE_EVENT, refresh);
+    return () => window.removeEventListener(CHANGE_EVENT, refresh);
   }, []);
 
-  function isFollowing(artistId: string): boolean {
-    return followedIds.includes(artistId);
+  function isFollowing(id: string) {
+    return artists.some((artist) => artist.id === id);
   }
 
-  async function toggleFollow(artistId: string) {
-    const nowFollowing = !isFollowing(artistId);
-
-    setFollowedIds((current) =>
-      nowFollowing ? [...current, artistId] : current.filter((id) => id !== artistId)
-    );
-
+  async function toggleFollow(id: string) {
+    if (saving || status !== "ready") return;
+    setSaving(true);
+    setError(false);
     try {
-      const response = await fetch(`/api/jellyfin/favorites/${artistId}`, {
-        method: nowFollowing ? "POST" : "DELETE",
+      const response = await fetch(`/api/jellyfin/favorites/${encodeURIComponent(id)}`, {
+        method: isFollowing(id) ? "DELETE" : "POST",
       });
-      if (!response.ok) throw new Error("Failed to update follow state");
+      if (!response.ok) throw new Error("Could not update artist");
+      window.dispatchEvent(new Event(CHANGE_EVENT));
     } catch {
-      setFollowedIds((current) =>
-        nowFollowing ? current.filter((id) => id !== artistId) : [...current, artistId]
-      );
+      setError(true);
+    } finally {
+      setSaving(false);
     }
   }
 
-  return { followedIds, isFollowing, toggleFollow, loaded };
+  return { artists, isFollowing, toggleFollow, saving, status, error };
 }

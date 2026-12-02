@@ -33,7 +33,7 @@ export default function GameHero({
         </p>
 
         <p className="mt-2 text-sm text-white/50">
-          {game.platform} · {game.releaseYear} · {game.rating} · {game.players}
+          {[game.platform, game.releaseYear, game.rating, game.players].filter(Boolean).join(" · ")}
         </p>
 
         <div className="mt-5 flex flex-wrap items-center gap-4">

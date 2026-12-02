@@ -225,7 +225,7 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
         </>
       )}
 
-      <div className="relative flex min-h-[480px] max-w-2xl flex-col justify-end px-6 py-10 sm:min-h-[560px] sm:px-12 sm:py-14">
+      <div className="relative flex min-h-[480px] max-w-2xl flex-col justify-end px-4 pt-10 pb-14 sm:min-h-[560px] sm:px-12 sm:py-14">
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <button
             type="button"
@@ -236,7 +236,7 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
               gap-2
               rounded-full
               bg-white
-              px-7
+              px-4 sm:px-7
               py-3
               text-sm
               font-semibold
@@ -259,7 +259,7 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
               border
               border-white/25
               bg-black/30
-              px-7
+              px-4 sm:px-7
               py-3
               text-sm
               font-semibold
@@ -277,7 +277,7 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
           </span>
         </div>
 
-        <h1 className="max-w-xl text-4xl font-semibold tracking-tight text-white drop-shadow-lg sm:text-6xl">
+        <h1 className="max-w-xl text-3xl font-semibold tracking-tight text-white drop-shadow-lg sm:text-6xl">
           {item.title}
         </h1>
 

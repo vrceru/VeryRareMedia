@@ -21,12 +21,13 @@ function formatReleaseDate(unixSeconds: number): string {
 // Steam-style "About This Game" key/value rows. Every row is independently
 // omitted when the underlying data isn't available — no "N/A" placeholders.
 export default function MetadataPanel({ game, igdb }: { game: Game; igdb: IgdbGameData | null }) {
+  const developer = igdb?.developers.join(", ") || game.developer;
   return (
     <section className="h-fit rounded-2xl border border-white/10 bg-black/20 p-5">
       <dl>
         {igdb?.releaseDate && <Row label="Release Date" value={formatReleaseDate(igdb.releaseDate)} />}
         {igdb && igdb.publishers.length > 0 && <Row label="Publisher" value={igdb.publishers.join(", ")} />}
-        <Row label="Developer" value={igdb && igdb.developers.length > 0 ? igdb.developers.join(", ") : game.developer} />
+        {developer && <Row label="Developer" value={developer} />}
         <Row label="Platform" value={game.platform} />
         {igdb && igdb.languages.length > 0 && <Row label="Languages" value={igdb.languages.join(", ")} />}
       </dl>

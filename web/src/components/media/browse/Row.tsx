@@ -65,26 +65,26 @@ export default function Row<T extends { id: string }>({
   return (
     <section className="mb-8">
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight">{title}</h2>
 
         <Link
           href={viewAllHref}
-          className="text-sm font-medium text-white/60 transition hover:text-[#D4AF37]"
+          className="ml-2 shrink-0 text-sm font-medium text-white/60 transition hover:text-[#D4AF37]"
         >
           View All →
         </Link>
       </div>
 
-      <div className="group relative -mx-6">
+      <div className="group relative -mx-4 sm:-mx-6">
         <div
           ref={scrollerRef}
           onWheel={handleWheel}
           className="
             flex
-            gap-5
+            gap-3 sm:gap-5
             overflow-x-auto
             scroll-smooth
-            px-6
+            px-4 sm:px-6
             py-5
             [scrollbar-width:none]
             [&::-webkit-scrollbar]:hidden
@@ -117,7 +117,7 @@ export default function Row<T extends { id: string }>({
             transition
             hover:bg-black/80
             hover:text-white
-            group-hover:flex
+            sm:group-hover:flex
           "
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
@@ -149,7 +149,7 @@ export default function Row<T extends { id: string }>({
             transition
             hover:bg-black/80
             hover:text-white
-            group-hover:flex
+            sm:group-hover:flex
           "
         >
           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>

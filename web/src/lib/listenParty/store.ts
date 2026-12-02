@@ -11,6 +11,7 @@
 // from "playback" (play/pause/seek on the current track).
 
 import { randomInt, randomUUID } from "crypto";
+import type { SharedSpectrum } from "@/lib/audio/spectrum";
 import type {
   ListenPartyActionType,
   ListenPartyChatMessage,
@@ -48,6 +49,8 @@ interface Room {
   chatLog: ListenPartyChatMessage[];
   subscribers: Map<string, (event: ListenPartyEvent) => void>;
   emptyRoomTimer: ReturnType<typeof setTimeout> | null;
+  hostId?: string;
+  spectrum?: SharedSpectrum | null;
 }
 
 const globalForListenParty = globalThis as unknown as {
@@ -95,6 +98,8 @@ function toSnapshot(room: Room): ListenPartyRoomSnapshot {
     ),
     chatLog: room.chatLog,
     playback: { ...playback, positionSeconds: playback.positionSeconds + elapsed },
+    hostId: room.hostId,
+    spectrum: room.spectrum ?? null,
   };
 }
 
@@ -113,7 +118,7 @@ function scheduleEmptyRoomCheck(room: Room): void {
   }, EMPTY_ROOM_GRACE_MS);
 }
 
-export function createRoom(queue: ListenPartyTrack[], queueIndex: number): ListenPartyRoomSnapshot {
+export function createRoom(queue: ListenPartyTrack[], queueIndex: number, hostId?: string): ListenPartyRoomSnapshot {
   const roomCode = generateRoomCode();
   const now = Date.now();
   // Clamp against the stored (truncated) queue, not the caller's — an index
@@ -131,11 +136,21 @@ export function createRoom(queue: ListenPartyTrack[], queueIndex: number): Liste
     chatLog: [],
     subscribers: new Map(),
     emptyRoomTimer: null,
+    hostId,
   };
 
   rooms.set(roomCode, room);
   scheduleEmptyRoomCheck(room);
   return toSnapshot(room);
+}
+
+export function setRoomSpectrum(roomCode: string, userId: string, settings: SharedSpectrum | null): boolean {
+  const room = rooms.get(roomCode);
+  if (!room || room.hostId !== userId || !room.participants.has(userId)) return false;
+  room.spectrum = settings;
+  touch(room);
+  broadcast(room, { type: "spectrum", settings });
+  return true;
 }
 
 export function getRoomSnapshot(roomCode: string): ListenPartyRoomSnapshot | null {
@@ -249,11 +264,7 @@ export function applyPlaybackAction(
   return state;
 }
 
-// Changes which track is current (skip next/prev, picking a different song).
-// Always resumes playback from the top of the new track for every
-// participant — a documented v1 simplification, avoiding the race of trying
-// to preserve a paused state across the async source-negotiation each client
-// does when the queue/track changes (see useListenParty).
+// Start new tracks from the top while preserving playback for upcoming queue edits.
 export function setQueue(
   roomCode: string,
   jellyfinUserId: string,
@@ -264,9 +275,13 @@ export function setQueue(
   if (!room || !room.participants.has(jellyfinUserId)) return null;
   if (queue.length === 0) return null;
 
-  room.queue = queue.slice(0, MAX_QUEUE_LENGTH);
-  room.queueIndex = clampQueueIndex(queueIndex, room.queue.length);
-  room.playback = { isPlaying: true, positionSeconds: 0, updatedAt: Date.now(), updatedBy: jellyfinUserId };
+  const nextQueue = queue.slice(0, MAX_QUEUE_LENGTH);
+  const nextIndex = clampQueueIndex(queueIndex, nextQueue.length);
+  if (room.queueIndex !== nextIndex || room.queue[room.queueIndex]?.id !== nextQueue[nextIndex].id) {
+    room.playback = { isPlaying: true, positionSeconds: 0, updatedAt: Date.now(), updatedBy: jellyfinUserId };
+  }
+  room.queue = nextQueue;
+  room.queueIndex = nextIndex;
   touch(room);
   broadcast(room, { type: "queue", queue: room.queue, queueIndex: room.queueIndex });
   return { queue: room.queue, queueIndex: room.queueIndex };

@@ -33,11 +33,11 @@ export interface Game {
   title: string;
   platform: GamePlatform;
   genreIds: string[];
-  releaseYear: number;
-  developer: string;
-  rating: GameRating;
-  players: string;
-  description: string;
+  releaseYear?: number;
+  developer?: string;
+  rating?: GameRating;
+  players?: string;
+  description?: string;
 }
 
 const GENRE_INFO: { name: string; description: string }[] = [
@@ -100,9 +100,9 @@ export function filterGames(
     case "title-desc":
       return sorted.sort((a, b) => b.title.localeCompare(a.title));
     case "newest":
-      return sorted.sort((a, b) => b.releaseYear - a.releaseYear);
+      return sorted.sort((a, b) => (b.releaseYear ?? 0) - (a.releaseYear ?? 0));
     case "oldest":
-      return sorted.sort((a, b) => a.releaseYear - b.releaseYear);
+      return sorted.sort((a, b) => (a.releaseYear ?? Infinity) - (b.releaseYear ?? Infinity));
     case "title-asc":
     default:
       return sorted.sort((a, b) => a.title.localeCompare(b.title));

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import type { SharedSpectrum } from "@/lib/audio/spectrum";
 import type {
   ListenPartyChatMessage,
   ListenPartyEvent,
@@ -29,6 +30,8 @@ export interface UseListenPartyResult {
   participants: ListenPartyParticipant[];
   chatLog: ListenPartyChatMessage[];
   sendChat: (message: string) => void;
+  hostId?: string;
+  spectrum: SharedSpectrum | null;
 }
 
 // A remote sync event applied imperatively (seekTo/play/pause) fires the same
@@ -67,6 +70,8 @@ export function useListenParty({
   const [connectionStatus, setConnectionStatus] = useState<ListenPartyConnectionStatus>("connecting");
   const [participants, setParticipants] = useState<ListenPartyParticipant[]>([]);
   const [chatLog, setChatLog] = useState<ListenPartyChatMessage[]>([]);
+  const [hostId, setHostId] = useState<string>();
+  const [spectrum, setSpectrum] = useState<SharedSpectrum | null>(null);
   const suppressUntilRef = useRef(0);
   const lastSyncedQueueRef = useRef<{ queue: ListenPartyTrack[]; queueIndex: number } | null>(null);
 
@@ -78,18 +83,20 @@ export function useListenParty({
     setConnectionStatus("connecting");
     setParticipants([]);
     setChatLog([]);
+    setHostId(undefined);
+    setSpectrum(null);
   }
 
-  function applyRemoteQueue(nextQueue: ListenPartyTrack[], nextIndex: number) {
+  const applyRemoteQueue = useEffectEvent((nextQueue: ListenPartyTrack[], nextIndex: number) => {
     lastSyncedQueueRef.current = { queue: nextQueue, queueIndex: nextIndex };
     suppressUntilRef.current = Date.now() + TRACK_CHANGE_SUPPRESS_MS;
     playQueue(nextQueue, nextIndex);
-  }
+  });
 
-  function applyRemotePlayback(state: ListenPartyPlaybackState) {
+  const applyRemotePlayback = useEffectEvent((state: ListenPartyPlaybackState, snapshot = false) => {
     const audio = audioRef.current;
-    suppressUntilRef.current = Date.now() + ECHO_SUPPRESS_MS;
-    if (audio && Math.abs(audio.currentTime - state.positionSeconds) > SEEK_DRIFT_THRESHOLD_SECONDS) {
+    suppressUntilRef.current = Math.max(suppressUntilRef.current, Date.now() + ECHO_SUPPRESS_MS);
+    if (snapshot || (audio && Math.abs(audio.currentTime - state.positionSeconds) > SEEK_DRIFT_THRESHOLD_SECONDS)) {
       seekTo(state.positionSeconds);
     }
     if (state.isPlaying) {
@@ -97,7 +104,7 @@ export function useListenParty({
     } else {
       pause();
     }
-  }
+  });
 
   useEffect(() => {
     if (!roomCode) return;
@@ -109,7 +116,10 @@ export function useListenParty({
     function applySnapshot(room: ListenPartyRoomSnapshot) {
       setParticipants(room.participants);
       setChatLog(room.chatLog);
+      setHostId(room.hostId);
+      setSpectrum(room.spectrum ?? null);
       applyRemoteQueue(room.queue, room.queueIndex);
+      if (room.queue.length > 0) applyRemotePlayback(room.playback, true);
     }
 
     // The SSE connection must not open until the join POST has actually
@@ -151,10 +161,18 @@ export function useListenParty({
               );
               break;
             case "queue":
-              applyRemoteQueue(event.queue, event.queueIndex);
+              if (
+                lastSyncedQueueRef.current?.queueIndex !== event.queueIndex ||
+                !sameTrackIds(lastSyncedQueueRef.current.queue, event.queue)
+              ) {
+                applyRemoteQueue(event.queue, event.queueIndex);
+              }
               break;
             case "playback":
               applyRemotePlayback(event.state);
+              break;
+            case "spectrum":
+              setSpectrum(event.settings);
               break;
             case "chat":
               setChatLog((current) => [...current, event.message]);
@@ -170,9 +188,6 @@ export function useListenParty({
       cancelled = true;
       source?.close();
     };
-    // play/pause/seekTo/playQueue/audioRef are stable wrappers and don't need
-    // to retrigger this effect — same precedent as useWatchParty.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomCode]);
 
   // Broadcasts local play/pause/seek intent on the current track.
@@ -192,7 +207,9 @@ export function useListenParty({
     }
 
     const onPlay = () => broadcastAction("play");
-    const onPause = () => broadcastAction("pause");
+    const onPause = () => {
+      if (audio.readyState > 0 && !audio.ended) broadcastAction("pause");
+    };
     const onSeeked = () => broadcastAction("seek");
 
     audio.addEventListener("play", onPlay);
@@ -213,11 +230,11 @@ export function useListenParty({
     if (!roomCode) return;
 
     const last = lastSyncedQueueRef.current;
-    const changed = !last || last.queueIndex !== queueIndex || !sameTrackIds(last.queue, queue);
+    if (!last) return;
+    const changed = last.queueIndex !== queueIndex || !sameTrackIds(last.queue, queue);
     if (!changed) return;
 
     lastSyncedQueueRef.current = { queue, queueIndex };
-    if (Date.now() < suppressUntilRef.current) return;
     if (queue.length === 0) return;
 
     void fetch(`/api/listen-party/${roomCode}/queue`, {
@@ -254,5 +271,7 @@ export function useListenParty({
     participants,
     chatLog,
     sendChat,
+    hostId,
+    spectrum,
   };
 }

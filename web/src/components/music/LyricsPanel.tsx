@@ -1,26 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { PlayerTrack } from "@/components/music/MusicPlayerContext";
-
-interface SyncedLine {
-  time: number;
-  text: string;
-}
-
-type Precision = "synced" | "estimated";
-
-type LyricsState =
-  | { status: "loading" }
-  | { status: "ready"; lines: SyncedLine[]; precision: Precision; geniusUrl?: string }
-  | { status: "not-found" }
-  | { status: "unavailable" }
-  | { status: "error" };
+import { useTrackLyrics } from "@/lib/hooks/useTrackLyrics";
 
 interface LyricsPanelProps {
   track: PlayerTrack;
   currentTime: number;
-  duration: number;
   onSeek: (seconds: number) => void;
 }
 
@@ -29,15 +15,11 @@ function EmptyState({ title, subtitle }: { title: string; subtitle?: string }) {
     <div
       className="
         flex
-        min-h-[240px]
+        min-h-full
         flex-col
         items-center
         justify-center
         gap-2
-        rounded-2xl
-        border
-        border-dashed
-        border-white/15
         text-center
       "
     >
@@ -47,115 +29,64 @@ function EmptyState({ title, subtitle }: { title: string; subtitle?: string }) {
   );
 }
 
-export default function LyricsPanel({ track, currentTime, duration, onSeek }: LyricsPanelProps) {
-  const [state, setState] = useState<LyricsState>({ status: "loading" });
+export default function LyricsPanel({ track, currentTime, onSeek }: LyricsPanelProps) {
+  const state = useTrackLyrics(track.id, track.title, track.artistName ?? "", track.duration, track.albumTitle);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
 
-  // Resets to "loading" the instant the track identity changes, rather than
-  // waiting a render for the effect below to notice.
-  const [syncedTrackId, setSyncedTrackId] = useState(track.id);
-  if (track.id !== syncedTrackId) {
-    setSyncedTrackId(track.id);
-    setState({ status: "loading" });
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-    const params = new URLSearchParams({ title: track.title, artist: track.artistName ?? "" });
-    if (duration > 0) params.set("duration", String(Math.round(duration)));
-
-    fetch(`/api/lyrics?${params.toString()}`)
-      .then(async (response) => {
-        if (cancelled) return;
-
-        if (response.status === 404) {
-          setState({ status: "not-found" });
-          return;
-        }
-        if (response.status === 501) {
-          setState({ status: "unavailable" });
-          return;
-        }
-        if (!response.ok) {
-          setState({ status: "error" });
-          return;
-        }
-
-        const data = (await response.json()) as {
-          synced: SyncedLine[];
-          precision: Precision;
-          geniusUrl?: string;
-        };
-        setState({ status: "ready", lines: data.synced, precision: data.precision, geniusUrl: data.geniusUrl });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ status: "error" });
-      });
-
-    return () => {
-      cancelled = true;
-    };
-    // `duration` deliberately omitted — it settles a moment after the track
-    // changes, and re-fetching once it does would just repeat the request
-    // LRCLIB's fuzzy /search already answered.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [track.id, track.title, track.artistName]);
-
   const activeIndex =
-    state.status === "ready"
-      ? state.lines.reduce((active, line, index) => (line.time <= currentTime ? index : active), -1)
+    state.status === "ready" && state.synced
+      ? state.lines.reduce((active, line, index) => (line.text.trim() && line.time <= currentTime ? index : active), -1)
       : -1;
 
   useEffect(() => {
-    activeLineRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [activeIndex]);
+    const viewport = scrollRef.current;
+    if (!viewport) return;
 
-  if (state.status === "loading") {
-    return <EmptyState title="Loading lyrics…" />;
-  }
+    const activeLine = activeLineRef.current;
+    if (!activeLine) {
+      viewport.scrollTop = 0;
+      return;
+    }
 
-  if (state.status === "unavailable") {
-    return <EmptyState title="Lyrics aren't set up yet" subtitle="Ask an admin to configure Genius" />;
-  }
-
-  if (state.status === "not-found") {
-    return <EmptyState title="No lyrics found for this track" />;
-  }
-
-  if (state.status === "error") {
-    return <EmptyState title="Couldn't load lyrics" subtitle="Try again in a moment" />;
-  }
+    const viewportBounds = viewport.getBoundingClientRect();
+    const lineBounds = activeLine.getBoundingClientRect();
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    viewport.scrollTo({
+      top: viewport.scrollTop + lineBounds.top - viewportBounds.top + (lineBounds.height - viewport.clientHeight) / 2,
+      behavior: reduceMotion ? "instant" : "smooth",
+    });
+  }, [activeIndex, track.id]);
 
   return (
-    <div>
-      <div className="sticky top-0 z-10 flex justify-end bg-black/80 px-3 pb-2 backdrop-blur-sm">
-        <span
-          className={`
-            rounded-full
-            border
-            px-2
-            py-0.5
-            text-[10px]
-            font-semibold
-            uppercase
-            tracking-wide
-            ${
-              state.precision === "synced"
-                ? "border-[#D4AF37]/40 text-[#D4AF37]"
-                : "border-white/15 text-white/40"
-            }
-          `}
-          title={
-            state.precision === "synced"
-              ? "Real per-line timing from LRCLIB"
-              : "No real timing data found — lines are spaced evenly across the track"
-          }
-        >
-          {state.precision === "synced" ? "Synced" : "Estimated timing"}
-        </span>
-      </div>
+    <div ref={scrollRef} className="scrollbar-gold h-full overflow-y-auto p-5 max-sm:overscroll-contain max-sm:p-3 max-sm:[container-type:size]">
+      {renderLyrics()}
+    </div>
+  );
 
-      <div className="space-y-1 py-24">
+  function renderLyrics() {
+    if (state.status === "loading") {
+      return <EmptyState title="Loading lyrics…" />;
+    }
+
+    if (state.status === "not-found") {
+      return <EmptyState title="No lyrics found for this track" />;
+    }
+
+    if (state.status !== "ready") {
+      return <EmptyState title="Couldn't load lyrics" subtitle="Try again in a moment" />;
+    }
+
+    if (!state.synced) {
+      return (
+        <div className="space-y-2 px-3 py-6 text-center text-lg font-semibold leading-snug wrap-break-word text-white/80">
+          {state.lines.map((line, index) => <p key={index}>{line.text}</p>)}
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-1 py-24 max-sm:py-[max(0px,calc(50cqh_-_1.5rem))]">
         {state.lines.map((line, index) => {
           if (!line.text) return null;
           const isActive = index === activeIndex;
@@ -164,21 +95,27 @@ export default function LyricsPanel({ track, currentTime, duration, onSeek }: Ly
             <button
               key={`${line.time}-${index}`}
               ref={isActive ? activeLineRef : undefined}
+              type="button"
+              aria-current={isActive ? "true" : undefined}
               onClick={() => onSeek(line.time)}
               className={`
                 block
                 w-full
-                origin-left
+                origin-center
                 rounded-lg
                 px-3
                 py-1.5
-                text-left
-                text-base
+                text-center
+                wrap-break-word
+                text-xl
                 font-semibold
                 leading-snug
-                transition-all
+                max-sm:text-[clamp(1.25rem,5.5vw,1.5rem)]
+                max-sm:[text-shadow:0_1px_10px_rgba(0,0,0,.9)]
+                transition-[color,scale]
                 duration-300
-                ${isActive ? "scale-105 text-white" : "text-white/30 hover:text-white/60"}
+                motion-reduce:transition-none
+                ${isActive ? "scale-105 text-white" : "text-white/30 hover:text-white/60 max-sm:text-white/45"}
               `}
             >
               {line.text}
@@ -187,16 +124,6 @@ export default function LyricsPanel({ track, currentTime, duration, onSeek }: Ly
         })}
       </div>
 
-      {state.geniusUrl && (
-        <a
-          href={state.geniusUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="block px-3 pb-2 text-xs text-white/30 transition hover:text-white/50"
-        >
-          Lyrics via Genius
-        </a>
-      )}
-    </div>
-  );
+    );
+  }
 }

@@ -3,7 +3,7 @@ import type { IgdbGameData } from "@/lib/games/igdb";
 
 // IGDB's summary is preferred (usually a proper store-page-style
 // description); this app's own local description is the fallback so the
-// panel is never empty even with no IGDB match.
+// panel can also display tags when the summary is unavailable.
 export default function AboutPanel({ game, igdb }: { game: Game; igdb: IgdbGameData | null }) {
   const summary = igdb?.summary ?? game.description;
 
@@ -12,6 +12,8 @@ export default function AboutPanel({ game, igdb }: { game: Game; igdb: IgdbGameD
     .filter((name): name is string => Boolean(name));
 
   const tags = Array.from(new Set([...localGenreNames, ...(igdb?.genres ?? [])]));
+
+  if (!summary && tags.length === 0) return null;
 
   return (
     <section>

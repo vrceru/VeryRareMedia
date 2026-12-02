@@ -1,5 +1,11 @@
 import type { JellyfinItem } from "@/lib/jellyfin/client";
 
+export interface RealPlaylist {
+  id: string;
+  title: string;
+  trackCount?: number;
+}
+
 export interface RealAlbum {
   id: string;
   title: string;
@@ -52,7 +58,7 @@ export function mapTrack(item: JellyfinItem): RealTrack {
     trackNumber: item.IndexNumber ?? 0,
     duration: formatDuration(item.RunTimeTicks),
     durationSeconds: item.RunTimeTicks ? Math.round(item.RunTimeTicks / 10_000_000) : undefined,
-    artistName: item.AlbumArtist,
+    artistName: item.Artists?.find(name => name.trim()) ?? item.AlbumArtist,
     albumId: item.AlbumId,
     albumTitle: item.Album,
     isFavorite: item.UserData?.IsFavorite ?? false,
@@ -74,7 +80,7 @@ export function mapResumeTrack(item: JellyfinItem): ResumeTrack {
   return {
     id: item.Id,
     title: item.Name,
-    artistName: item.AlbumArtist,
+    artistName: item.Artists?.find(name => name.trim()) ?? item.AlbumArtist,
     albumName: item.Album,
     artworkItemId: item.AlbumId ?? item.Id,
     progressPercent: Math.min(100, Math.round(item.UserData?.PlayedPercentage ?? 0)),

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import { useListenParty } from "@/lib/hooks/useListenParty";
@@ -14,7 +14,7 @@ interface MusicShellProps {
 }
 
 export default function MusicShell({ children, currentUserId }: MusicShellProps) {
-  const { audioRef, queue, queueIndex, play, pausePlayback, seekTo, playQueue } = useMusicPlayer();
+  const { audioRef, queue, queueIndex, play, pausePlayback, seekTo, syncQueue, setSpectrumRoom } = useMusicPlayer();
   const roomCode = useSearchParams().get("party");
 
   const listenParty = useListenParty({
@@ -25,8 +25,13 @@ export default function MusicShell({ children, currentUserId }: MusicShellProps)
     play,
     pause: pausePlayback,
     seekTo,
-    playQueue,
+    playQueue: syncQueue,
   });
+  const { hostId, spectrum } = listenParty;
+  useEffect(() => {
+    setSpectrumRoom(roomCode ? { code: roomCode, isHost: hostId === currentUserId, settings: spectrum } : null);
+    return () => setSpectrumRoom(null);
+  }, [currentUserId, hostId, roomCode, setSpectrumRoom, spectrum]);
 
   return (
     <div className="flex items-start gap-6">

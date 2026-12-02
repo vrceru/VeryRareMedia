@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession, unauthorized } from "@/lib/auth/requireSession";
-import { getLyrics, LyricsUnavailableError } from "@/lib/lyrics/genius";
+import { getLyrics } from "@/lib/lyrics/genius";
 import { getLrclibLyrics } from "@/lib/lyrics/lrclib";
-import { cleanTitle } from "@/lib/lyrics/cleanTitle";
+import { getLibraryLyrics } from "@/lib/jellyfin/client";
+import { lookupMetadata } from "@/lib/lyrics/cleanTitle";
 import { estimateSyncedLines } from "@/lib/lyrics/estimateSync";
 import { logServerError } from "@/lib/logger";
 
@@ -11,52 +12,50 @@ export async function GET(request: NextRequest) {
   if (!session) return unauthorized();
 
   const rawTitle = request.nextUrl.searchParams.get("title")?.trim();
-  const artist = request.nextUrl.searchParams.get("artist")?.trim() ?? "";
+  const rawArtist = request.nextUrl.searchParams.get("artist")?.trim() ?? "";
   const durationParam = request.nextUrl.searchParams.get("duration");
-  const duration = durationParam ? Number(durationParam) : undefined;
+  const requestedDuration = Number(durationParam);
+  const duration = Number.isFinite(requestedDuration) && requestedDuration > 0
+    ? requestedDuration
+    : undefined;
 
   if (!rawTitle) {
     return NextResponse.json({ error: "A track title is required" }, { status: 400 });
   }
 
-  const title = cleanTitle(rawTitle);
+  const { title, artist } = lookupMetadata(rawTitle, rawArtist);
 
   try {
-    // LRCLIB carries real per-line timestamps, which is what makes the
-    // scrolling, line-by-line display possible — try it first. Genius never
-    // has timing data, only full-text lyrics, so it's the fallback for
-    // tracks LRCLIB doesn't have. Either way the response always carries a
-    // `synced` line list — when no real timing exists anywhere, lines are
-    // spread evenly across the track's duration and flagged "estimated" so
-    // the scrolling display still works, without ever claiming a precision
-    // that isn't real.
-    const lrclib = await getLrclibLyrics(title, artist, duration).catch(() => null);
-    if (lrclib?.synced?.length) {
-      return NextResponse.json({ synced: lrclib.synced, precision: "synced" });
-    }
-    if (lrclib?.plain) {
-      return NextResponse.json({
-        synced: estimateSyncedLines(lrclib.plain, duration),
-        precision: "estimated",
-      });
+    let lookupFailed = false;
+    const timed = await getLrclibLyrics(title, artist, duration, request.nextUrl.searchParams.get("album")?.trim()).catch((error: unknown) => {
+      lookupFailed = true;
+      logServerError("LRCLIB lookup", error);
+      return null;
+    });
+    if (timed?.synced) {
+      return NextResponse.json({ synced: timed.synced, precision: "synced" });
     }
 
-    const genius = await getLyrics(title, artist);
-    if (!genius) {
+    const trackId = request.nextUrl.searchParams.get("trackId");
+    let libraryLyrics: Awaited<ReturnType<typeof getLibraryLyrics>> = null;
+    if (trackId && /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(trackId)) {
+      libraryLyrics = await getLibraryLyrics(trackId, session.jellyfinAccessToken).catch((error: unknown) => {
+        logServerError("Library lyrics lookup", error);
+        return null;
+      });
+
+    }
+    if (libraryLyrics) return NextResponse.json(libraryLyrics);
+    const plain = timed?.plain ?? (await getLyrics(title, artist))?.lyrics;
+    if (!plain) {
+      if (lookupFailed) return NextResponse.json({ error: "Lyrics service unavailable." }, { status: 502 });
       return NextResponse.json({ error: "No lyrics found for this track." }, { status: 404 });
     }
     return NextResponse.json({
-      synced: estimateSyncedLines(genius.lyrics, duration),
+      synced: estimateSyncedLines(plain, duration),
       precision: "estimated",
-      geniusUrl: genius.geniusUrl,
     });
   } catch (error) {
-    if (error instanceof LyricsUnavailableError) {
-      return NextResponse.json(
-        { error: "Lyrics aren't configured on this server yet." },
-        { status: 501 }
-      );
-    }
     logServerError("GET /api/lyrics", error);
     return NextResponse.json({ error: "Couldn't fetch lyrics." }, { status: 502 });
   }

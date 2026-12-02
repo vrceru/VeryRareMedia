@@ -173,11 +173,13 @@ export default async function BrowseHomePage() {
         ))}
       </Row>
 
-      <Row title="Continue Watching" viewAllHref="/home" itemWidthClassName="w-[300px]">
-        {continueWatching.map((item) => (
-          <ContinueWatchingCard key={item.id} item={item} />
-        ))}
-      </Row>
+      <div id="watch-history" className="scroll-mt-28">
+        <Row title="Continue Watching" viewAllHref="/home" itemWidthClassName="w-[300px]">
+          {continueWatching.map((item) => (
+            <ContinueWatchingCard key={item.id} item={item} />
+          ))}
+        </Row>
+      </div>
 
       {orderedLibraryRows.map((row) => (
         <Row key={row.id} title={`Latest ${row.name}`} viewAllHref={`/home/library/${row.id}`}>
@@ -187,11 +189,13 @@ export default async function BrowseHomePage() {
         </Row>
       ))}
 
-      <Row title="Continue Listening" viewAllHref="/home/music" itemWidthClassName="w-[180px]">
-        {continueListening.map((track) => (
-          <ContinueListeningCard key={track.id} track={track} />
-        ))}
-      </Row>
+      <div id="listening-history" className="scroll-mt-28">
+        <Row title="Continue Listening" viewAllHref="/home/music" itemWidthClassName="w-[180px]">
+          {continueListening.map((track) => (
+            <ContinueListeningCard key={track.id} track={track} />
+          ))}
+        </Row>
+      </div>
 
       <Row title="Popular Albums" viewAllHref="/home/music" itemWidthClassName="w-[180px]">
         {popularAlbums.map((album) => (

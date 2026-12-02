@@ -6,6 +6,8 @@ import { getUserViews } from "@/lib/jellyfin/client";
 import { isBrowsableLibrary } from "@/lib/jellyfin/mappers";
 import BrowseLayoutClient from "@/app/home/BrowseLayoutClient";
 
+import ProfileMenu from "@/components/media/browse/ProfileMenu";
+
 export default async function BrowseLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
   const session = getSession(cookieStore.get(SESSION_COOKIE_NAME)?.value);
@@ -25,5 +27,14 @@ export default async function BrowseLayout({ children }: { children: ReactNode }
     libraries = [];
   }
 
-  return <BrowseLayoutClient libraries={libraries}>{children}</BrowseLayoutClient>;
+  return (
+    <BrowseLayoutClient
+      libraries={libraries}
+      username={session.jellyfinUsername}
+      isAdmin={session.isAdmin}
+      profile={<ProfileMenu username={session.jellyfinUsername} isAdmin={session.isAdmin} />}
+    >
+      {children}
+    </BrowseLayoutClient>
+  );
 }

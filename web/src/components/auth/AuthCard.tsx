@@ -25,13 +25,13 @@ export default function AuthCard({ children }: AuthCardProps) {
       }}
       className="
         w-full
-        rounded-3xl
+        sm:rounded-3xl
         border
-        border-white/10
-        bg-white/[0.04]
-        p-8
-        backdrop-blur-xl
-        shadow-2xl
+        border-transparent sm:border-white/10
+        sm:bg-white/[0.04]
+        p-0 sm:p-8
+        sm:backdrop-blur-xl
+        sm:shadow-2xl
       "
     >
       {children}

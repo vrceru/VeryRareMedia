@@ -192,9 +192,9 @@ export default function GamesHero({ games }: { games: Game[] }) {
         </h1>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Pill>{game.releaseYear}</Pill>
-          <Pill>{game.rating}</Pill>
-          <Pill>{game.players}</Pill>
+          {game.releaseYear && <Pill>{game.releaseYear}</Pill>}
+          {game.rating && <Pill>{game.rating}</Pill>}
+          {game.players && <Pill>{game.players}</Pill>}
         </div>
 
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/70 sm:text-base">

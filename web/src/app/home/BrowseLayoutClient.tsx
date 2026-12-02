@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import Sidebar from "@/components/media/browse/Sidebar";
 import Header from "@/components/media/browse/Header";
@@ -14,8 +14,13 @@ import Footer from "@/components/layout/Footer";
 import { MusicPlayerProvider, useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import NowPlayingBar from "@/components/music/NowPlayingBar";
 import NowPlayingView from "@/components/music/NowPlayingView";
+import MobileBrowseDock from "@/components/media/browse/MobileBrowseDock";
+import hud from "@/components/media/browse/MobileHud.module.css";
 
 interface BrowseChromeProps {
+  profile: ReactNode;
+  username: string;
+  isAdmin: boolean;
   children: ReactNode;
   libraries: { id: string; name: string }[];
 }
@@ -25,10 +30,11 @@ interface BrowseChromeProps {
 // route with no shared layout, so navigating there unmounts this provider
 // entirely and stops playback — that's the intended way music (and any
 // active listen party) stops when you go watch something.
-function BrowseChrome({ children, libraries }: BrowseChromeProps) {
+function BrowseChrome({ children, libraries, profile, username, isAdmin }: BrowseChromeProps) {
   const { query, setQuery } = useBrowseSearch();
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const { currentTrack } = useMusicPlayer();
+  const [partyMenuOpen, setPartyMenuOpen] = useState(false);
+  const { currentTrack, isExpanded } = useMusicPlayer();
   const pathname = usePathname();
   const onMusicPage = pathname?.startsWith("/home/music") ?? false;
   // Extra clearance is only needed on the Music page itself, where the full
@@ -38,30 +44,47 @@ function BrowseChrome({ children, libraries }: BrowseChromeProps) {
 
   return (
     <main
-      className="
+      className={`${hud.shell}
         min-h-screen
         bg-black
-        text-white
-      "
+        text-white hud:overflow-x-clip
+      `}
     >
 
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} libraries={libraries} />
+      <div className="hud:hidden">
+        <Sidebar closeOnNavigate={false} open={sidebarOpen} onClose={() => setSidebarOpen(false)} libraries={libraries} />
+      </div>
 
       <Header
+        profile={<Fragment key={pathname}>{profile}</Fragment>}
         query={query}
         onQueryChange={setQuery}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((open) => !open)}
+        partyMenuOpen={partyMenuOpen}
+        setPartyMenuOpen={setPartyMenuOpen}
       />
 
 
       <section
-        className={`px-10 pt-32 ${needsPlayerClearance ? "pb-32" : "pb-16"}`}
+        className={`px-4 pt-28 sm:px-10 sm:pt-32 ${needsPlayerClearance ? "pb-32" : "pb-16"} hud:pt-[calc(4.25rem+env(safe-area-inset-top))]`}
       >
         {children}
       </section>
 
-      <Footer />
+      {onMusicPage ? <div className="hud:hidden"><Footer /></div> : <Footer />}
+
+      <div className={`${hud.clearance} hidden hud:block ${currentTrack ? hud.withMini : ""}`} aria-hidden="true" />
+
+      {!isExpanded && (
+        <MobileBrowseDock
+          key={pathname}
+          libraries={libraries}
+          username={username}
+          isAdmin={isAdmin}
+          onWatchTogether={() => setPartyMenuOpen(true)}
+        />
+      )}
 
       <MediaDetailModal />
 
@@ -72,17 +95,12 @@ function BrowseChrome({ children, libraries }: BrowseChromeProps) {
   );
 }
 
-interface BrowseLayoutClientProps {
-  children: ReactNode;
-  libraries: { id: string; name: string }[];
-}
-
-export default function BrowseLayoutClient({ children, libraries }: BrowseLayoutClientProps) {
+export default function BrowseLayoutClient(props: BrowseChromeProps) {
   return (
     <MusicPlayerProvider>
       <BrowseSearchProvider>
         <MediaModalProvider>
-          <BrowseChrome libraries={libraries}>{children}</BrowseChrome>
+          <BrowseChrome {...props} />
         </MediaModalProvider>
       </BrowseSearchProvider>
     </MusicPlayerProvider>

@@ -4,11 +4,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { cardGradientFor } from "@/lib/backdrop";
 
-export interface RealPlaylist {
-  id: string;
-  title: string;
-  trackCount?: number;
-}
+import type { RealPlaylist } from "@/lib/jellyfin/musicMappers";
 
 export default function RealPlaylistCard({ playlist }: { playlist: RealPlaylist }) {
   return (
