@@ -70,7 +70,7 @@ export default function MusicHomePage() {
         loading={[added.status, releases.status, history.status].includes("loading")}
         unavailable={[added.status, releases.status, history.status].includes("error")}
       />
-      <div className="hidden sm:block">
+      <div className="hud:hidden">
       {recentlyAdded.length > 0 && (
         <Row title="Recently Added" viewAllHref="/home/music/browse/albums?sort=added" itemWidthClassName="w-[180px]">
           {recentlyAdded.map((album) => (

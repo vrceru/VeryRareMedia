@@ -35,7 +35,7 @@ export default function MusicShell({ children, currentUserId }: MusicShellProps)
 
   return (
     <div className="flex items-start gap-6">
-      <div className="sticky top-32 hidden h-[calc(100vh-9rem)] shrink-0 md:block">
+      <div className="sticky top-32 hidden h-[calc(100vh-9rem)] shrink-0 md:block hud:hidden">
         <MusicLibraryRail />
       </div>
 

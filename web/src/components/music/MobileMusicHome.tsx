@@ -36,7 +36,7 @@ export default function MobileMusicHome({ recentTracks, followedArtists, library
   const artistShelf = hasFollowedArtists ? followedArtists : libraryArtists;
 
   return (
-    <div className="space-y-6 pb-5 sm:hidden">
+    <div className="hidden space-y-6 pb-5 hud:block">
       <div className="space-y-3">
         <h1 className="font-sans text-4xl leading-none font-semibold tracking-[-0.06em]">Music</h1>
         <MobileMusicHud />
