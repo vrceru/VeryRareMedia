@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession, unauthorized } from "@/lib/auth/requireSession";
-import { setQueue } from "@/lib/listenParty/store";
+import { getRoomControlAccess, setQueue } from "@/lib/listenParty/store";
 import type { ListenPartyTrack } from "@/lib/listenParty/types";
 
 export const runtime = "nodejs";
@@ -38,6 +38,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ roo
   const queueIndex = typeof rawIndex === "number" ? rawIndex : 0;
 
   const { roomCode } = await params;
+  if (getRoomControlAccess(roomCode, session.jellyfinUserId) === "restricted") {
+    return NextResponse.json({ error: "Only the current host can change the queue." }, { status: 403 });
+  }
   const result = setQueue(roomCode, session.jellyfinUserId, queue, queueIndex);
 
   if (!result) {

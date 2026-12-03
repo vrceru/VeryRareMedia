@@ -27,7 +27,7 @@ export interface PlayerTrack {
 }
 
 const RESTART_THRESHOLD_SECONDS = 3;
-export function useMusicPlayback(sinkId?: string) {
+export function useMusicPlayback(sinkId?: string, advancesQueue = true) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const playRequested = useRef(false);
   const sourceAttached = useRef(false);
@@ -307,7 +307,10 @@ export function useMusicPlayback(sinkId?: string) {
   }
 
   const onEnded = useEffectEvent(() => {
-    if (repeatMode === "one") {
+    if (!advancesQueue) {
+      playRequested.current = false;
+      setIsPlaying(false);
+    } else if (repeatMode === "one") {
       seekTo(0);
       play();
     } else if (nextIndex >= 0) {

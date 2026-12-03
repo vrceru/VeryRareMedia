@@ -12,13 +12,16 @@
 
 import { randomInt, randomUUID } from "crypto";
 import type { SharedSpectrum } from "@/lib/audio/spectrum";
+import { canControlListenParty, DEFAULT_LISTEN_PARTY_SETTINGS } from "@/lib/listenParty/settings";
 import type {
   ListenPartyActionType,
   ListenPartyChatMessage,
   ListenPartyEvent,
   ListenPartyParticipant,
   ListenPartyPlaybackState,
+  ListenPartyPreset,
   ListenPartyRoomSnapshot,
+  ListenPartySettings,
   ListenPartyTrack,
 } from "@/lib/listenParty/types";
 
@@ -46,8 +49,9 @@ interface Room {
   lastActivityAt: number;
   participants: Map<string, Participant>;
   playback: ListenPartyPlaybackState;
+  settings: ListenPartySettings;
   chatLog: ListenPartyChatMessage[];
-  subscribers: Map<string, (event: ListenPartyEvent) => void>;
+  subscribers: Map<string, { userId: string; send: (event: ListenPartyEvent) => void }>;
   emptyRoomTimer: ReturnType<typeof setTimeout> | null;
   hostId?: string;
   spectrum?: SharedSpectrum | null;
@@ -98,13 +102,14 @@ function toSnapshot(room: Room): ListenPartyRoomSnapshot {
     ),
     chatLog: room.chatLog,
     playback: { ...playback, positionSeconds: playback.positionSeconds + elapsed },
+    settings: room.settings ?? DEFAULT_LISTEN_PARTY_SETTINGS,
     hostId: room.hostId,
     spectrum: room.spectrum ?? null,
   };
 }
 
 function broadcast(room: Room, event: ListenPartyEvent): void {
-  room.subscribers.forEach((send) => send(event));
+  room.subscribers.forEach(({ send }) => send(event));
 }
 
 function touch(room: Room): void {
@@ -118,7 +123,8 @@ function scheduleEmptyRoomCheck(room: Room): void {
   }, EMPTY_ROOM_GRACE_MS);
 }
 
-export function createRoom(queue: ListenPartyTrack[], queueIndex: number, hostId?: string): ListenPartyRoomSnapshot {
+export function createRoom(queue: ListenPartyTrack[], queueIndex: number, hostId?: string,
+  settings = DEFAULT_LISTEN_PARTY_SETTINGS, spectrum: SharedSpectrum | null = null): ListenPartyRoomSnapshot {
   const roomCode = generateRoomCode();
   const now = Date.now();
   // Clamp against the stored (truncated) queue, not the caller's — an index
@@ -133,10 +139,12 @@ export function createRoom(queue: ListenPartyTrack[], queueIndex: number, hostId
     lastActivityAt: now,
     participants: new Map(),
     playback: { isPlaying: true, positionSeconds: 0, updatedAt: now, updatedBy: "" },
+    settings,
     chatLog: [],
     subscribers: new Map(),
     emptyRoomTimer: null,
     hostId,
+    spectrum,
   };
 
   rooms.set(roomCode, room);
@@ -156,6 +164,38 @@ export function setRoomSpectrum(roomCode: string, userId: string, settings: Shar
 export function getRoomSnapshot(roomCode: string): ListenPartyRoomSnapshot | null {
   const room = rooms.get(roomCode);
   return room ? toSnapshot(room) : null;
+}
+
+export function isRoomParticipant(roomCode: string, userId: string): boolean {
+  return rooms.get(roomCode)?.participants.has(userId) ?? false;
+}
+
+export function getRoomControlAccess(roomCode: string, userId: string): "allowed" | "restricted" | "missing" {
+  const room = rooms.get(roomCode);
+  if (!room || !room.participants.has(userId)) return "missing";
+  return canControlListenParty(room.settings ?? DEFAULT_LISTEN_PARTY_SETTINGS, room.hostId, userId) ? "allowed" : "restricted";
+}
+
+export function setRoomSettings(roomCode: string, userId: string, settings: ListenPartySettings): boolean {
+  const room = rooms.get(roomCode);
+  if (!room || room.hostId !== userId || !room.participants.has(userId)) return false;
+  room.settings = settings;
+  touch(room);
+  broadcast(room, { type: "settings", settings, hostId: room.hostId });
+  return true;
+}
+
+export function getHostSessionPreset(roomCode: string, userId: string): ListenPartyPreset | null {
+  const room = rooms.get(roomCode);
+  if (!room || room.hostId !== userId || !room.participants.has(userId)) return null;
+  return {
+    id: `${room.roomCode}-${room.createdAt}`,
+    savedAt: Date.now(),
+    settings: room.settings ?? DEFAULT_LISTEN_PARTY_SETTINGS,
+    queue: room.queue,
+    queueIndex: room.queueIndex,
+    spectrum: room.spectrum ?? null,
+  };
 }
 
 export function joinRoom(
@@ -203,9 +243,16 @@ export function leaveRoom(roomCode: string, jellyfinUserId: string): void {
 
   if (participant.leaveTimer) clearTimeout(participant.leaveTimer);
   room.participants.delete(jellyfinUserId);
+  for (const [id, subscriber] of room.subscribers) {
+    if (subscriber.userId === jellyfinUserId) room.subscribers.delete(id);
+  }
   touch(room);
   broadcast(room, { type: "participant-left", jellyfinUserId });
 
+  if (room.hostId === jellyfinUserId && room.participants.size > 0) {
+    room.hostId = room.participants.keys().next().value;
+    broadcast(room, { type: "settings", settings: room.settings ?? DEFAULT_LISTEN_PARTY_SETTINGS, hostId: room.hostId });
+  }
   if (room.participants.size === 0) scheduleEmptyRoomCheck(room);
 }
 
@@ -227,14 +274,14 @@ export function subscribeToRoom(
   participant.subscriberCount += 1;
 
   const subscriberId = randomUUID();
-  room.subscribers.set(subscriberId, send);
+  room.subscribers.set(subscriberId, { userId: user.jellyfinUserId, send });
 
   return {
     unsubscribe: () => {
       room.subscribers.delete(subscriberId);
       participant.subscriberCount = Math.max(0, participant.subscriberCount - 1);
 
-      if (participant.subscriberCount === 0) {
+      if (participant.subscriberCount === 0 && room.participants.get(user.jellyfinUserId) === participant) {
         participant.leaveTimer = setTimeout(() => {
           leaveRoom(roomCode, user.jellyfinUserId);
         }, SUBSCRIBER_LEAVE_GRACE_MS);
@@ -249,10 +296,10 @@ export function applyPlaybackAction(
   action: { type: ListenPartyActionType; positionSeconds: number }
 ): ListenPartyPlaybackState | null {
   const room = rooms.get(roomCode);
-  if (!room || !room.participants.has(jellyfinUserId)) return null;
+  if (!room || getRoomControlAccess(roomCode, jellyfinUserId) !== "allowed") return null;
 
   const state: ListenPartyPlaybackState = {
-    isPlaying: action.type !== "pause",
+    isPlaying: action.type === "seek" ? room.playback.isPlaying : action.type === "play",
     positionSeconds: action.positionSeconds,
     updatedAt: Date.now(),
     updatedBy: jellyfinUserId,
@@ -272,7 +319,7 @@ export function setQueue(
   queueIndex: number
 ): { queue: ListenPartyTrack[]; queueIndex: number } | null {
   const room = rooms.get(roomCode);
-  if (!room || !room.participants.has(jellyfinUserId)) return null;
+  if (!room || getRoomControlAccess(roomCode, jellyfinUserId) !== "allowed") return null;
   if (queue.length === 0) return null;
 
   const nextQueue = queue.slice(0, MAX_QUEUE_LENGTH);

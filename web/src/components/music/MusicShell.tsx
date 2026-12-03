@@ -7,6 +7,7 @@ import { useListenParty } from "@/lib/hooks/useListenParty";
 import MusicLibraryRail from "@/components/music/MusicLibraryRail";
 import QueuePanel from "@/components/music/QueuePanel";
 import ListenPartyPanel from "@/components/music/ListenPartyPanel";
+import { canControlListenParty, LISTEN_PARTY_ROOM_CODE } from "@/lib/listenParty/settings";
 
 interface MusicShellProps {
   children: ReactNode;
@@ -14,25 +15,43 @@ interface MusicShellProps {
 }
 
 export default function MusicShell({ children, currentUserId }: MusicShellProps) {
-  const { audioRef, queue, queueIndex, play, pausePlayback, seekTo, syncQueue, setSpectrumRoom } = useMusicPlayer();
+  const { audioRef, audioElementVersion, queue, queueIndex, sessionTransport, setSpectrumRoom, setSessionAccess } = useMusicPlayer();
   const router = useRouter();
-  const roomCode = useSearchParams().get("party");
+  const rawRoomCode = useSearchParams().get("party")?.trim().toUpperCase();
+  const roomCode = rawRoomCode && LISTEN_PARTY_ROOM_CODE.test(rawRoomCode) ? rawRoomCode : null;
 
   const listenParty = useListenParty({
     roomCode,
+    currentUserId,
+    audioElementVersion,
     audioRef,
     queue,
     queueIndex,
-    play,
-    pause: pausePlayback,
-    seekTo,
-    playQueue: syncQueue,
+    play: sessionTransport.play,
+    pause: sessionTransport.pausePlayback,
+    seekTo: sessionTransport.seekTo,
+    playQueue: sessionTransport.syncQueue,
   });
-  const { hostId, spectrum } = listenParty;
+  const { hostId, spectrum, settings } = listenParty;
   useEffect(() => {
     setSpectrumRoom(roomCode ? { code: roomCode, isHost: hostId === currentUserId, settings: spectrum } : null);
     return () => setSpectrumRoom(null);
   }, [currentUserId, hostId, roomCode, setSpectrumRoom, spectrum]);
+
+  useEffect(() => {
+    setSessionAccess(roomCode ? {
+      isHost: hostId === currentUserId,
+      canControl: canControlListenParty(settings, hostId, currentUserId),
+    } : null);
+    return () => setSessionAccess(null);
+  }, [currentUserId, hostId, roomCode, setSessionAccess, settings]);
+
+  function leaveSession() {
+    if (roomCode) {
+      void fetch(`/api/listen-party/${roomCode}/leave`, { method: "POST", keepalive: true }).catch(() => {});
+    }
+    router.replace("/home/music");
+  }
 
   return (
     <div className="flex items-start gap-6 hud:flex-col">
@@ -45,6 +64,7 @@ export default function MusicShell({ children, currentUserId }: MusicShellProps)
       {listenParty.isActive ? (
         <div className="sticky top-32 hidden h-[calc(100vh-9rem)] shrink-0 lg:block hud:static hud:order-first hud:block hud:h-auto hud:w-full">
           <ListenPartyPanel
+            key={roomCode}
             roomCode={roomCode ?? ""}
             connectionStatus={listenParty.connectionStatus}
             participants={listenParty.participants}
@@ -52,7 +72,8 @@ export default function MusicShell({ children, currentUserId }: MusicShellProps)
             onSendChat={listenParty.sendChat}
             currentUserId={currentUserId}
             hostId={hostId}
-            onLeave={() => router.replace("/home/music")}
+            settings={settings}
+            onLeave={leaveSession}
           />
         </div>
       ) : (

@@ -2,12 +2,14 @@
 
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import type { SharedSpectrum } from "@/lib/audio/spectrum";
+import { canControlListenParty, DEFAULT_LISTEN_PARTY_SETTINGS } from "@/lib/listenParty/settings";
 import type {
   ListenPartyChatMessage,
   ListenPartyEvent,
   ListenPartyParticipant,
   ListenPartyPlaybackState,
   ListenPartyRoomSnapshot,
+  ListenPartySettings,
   ListenPartyTrack,
 } from "@/lib/listenParty/types";
 
@@ -15,6 +17,8 @@ export type ListenPartyConnectionStatus = "connecting" | "connected" | "disconne
 
 interface UseListenPartyOptions {
   roomCode: string | null;
+  currentUserId: string;
+  audioElementVersion: number;
   audioRef: RefObject<HTMLAudioElement | null>;
   queue: ListenPartyTrack[];
   queueIndex: number;
@@ -32,6 +36,7 @@ export interface UseListenPartyResult {
   sendChat: (message: string) => void;
   hostId?: string;
   spectrum: SharedSpectrum | null;
+  settings: ListenPartySettings;
 }
 
 // A remote sync event applied imperatively (seekTo/play/pause) fires the same
@@ -44,21 +49,14 @@ const ECHO_SUPPRESS_MS = 500;
 const TRACK_CHANGE_SUPPRESS_MS = 2_000;
 const SEEK_DRIFT_THRESHOLD_SECONDS = 1.5;
 
-function leaveBeacon(roomCode: string): void {
-  const url = `/api/listen-party/${roomCode}/leave`;
-  if (typeof navigator.sendBeacon === "function") {
-    navigator.sendBeacon(url, new Blob([], { type: "application/json" }));
-    return;
-  }
-  void fetch(url, { method: "POST", keepalive: true }).catch(() => {});
-}
-
 function sameTrackIds(a: ListenPartyTrack[], b: ListenPartyTrack[]): boolean {
   return a.length === b.length && a.every((track, index) => track.id === b[index]?.id);
 }
 
 export function useListenParty({
   roomCode,
+  currentUserId,
+  audioElementVersion,
   audioRef,
   queue,
   queueIndex,
@@ -72,6 +70,7 @@ export function useListenParty({
   const [chatLog, setChatLog] = useState<ListenPartyChatMessage[]>([]);
   const [hostId, setHostId] = useState<string>();
   const [spectrum, setSpectrum] = useState<SharedSpectrum | null>(null);
+  const [settings, setSettings] = useState(DEFAULT_LISTEN_PARTY_SETTINGS);
   const suppressUntilRef = useRef(0);
   const lastSyncedQueueRef = useRef<{ queue: ListenPartyTrack[]; queueIndex: number } | null>(null);
 
@@ -85,6 +84,7 @@ export function useListenParty({
     setChatLog([]);
     setHostId(undefined);
     setSpectrum(null);
+    setSettings(DEFAULT_LISTEN_PARTY_SETTINGS);
   }
 
   const applyRemoteQueue = useEffectEvent((nextQueue: ListenPartyTrack[], nextIndex: number) => {
@@ -118,6 +118,7 @@ export function useListenParty({
       setChatLog(room.chatLog);
       setHostId(room.hostId);
       setSpectrum(room.spectrum ?? null);
+      setSettings(room.settings ?? DEFAULT_LISTEN_PARTY_SETTINGS);
       applyRemoteQueue(room.queue, room.queueIndex);
       if (room.queue.length > 0) applyRemotePlayback(room.playback, true);
     }
@@ -177,6 +178,10 @@ export function useListenParty({
             case "spectrum":
               setSpectrum(event.settings);
               break;
+            case "settings":
+              setSettings(event.settings);
+              setHostId(event.hostId);
+              break;
             case "chat":
               setChatLog((current) => [...current, event.message]);
               break;
@@ -200,7 +205,7 @@ export function useListenParty({
     if (!audio) return;
 
     function broadcastAction(type: "play" | "pause" | "seek") {
-      if (Date.now() < suppressUntilRef.current) return;
+      if (!canControlListenParty(settings, hostId, currentUserId) || Date.now() < suppressUntilRef.current) return;
       void fetch(`/api/listen-party/${roomCode}/action`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -224,13 +229,13 @@ export function useListenParty({
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("seeked", onSeeked);
     };
-  }, [roomCode, audioRef]);
+  }, [roomCode, audioRef, audioElementVersion, settings, hostId, currentUserId]);
 
   // Broadcasts local queue/track changes (skip next/prev, picking a
   // different song) — watches the player's own queue/queueIndex rather than
   // wrapping every call site that can change them.
   useEffect(() => {
-    if (!roomCode) return;
+    if (!roomCode || !canControlListenParty(settings, hostId, currentUserId)) return;
 
     const last = lastSyncedQueueRef.current;
     if (!last) return;
@@ -246,14 +251,7 @@ export function useListenParty({
       body: JSON.stringify({ queue, queueIndex }),
       keepalive: true,
     }).catch(() => {});
-  }, [roomCode, queue, queueIndex]);
-
-  useEffect(() => {
-    if (!roomCode) return;
-    return () => {
-      leaveBeacon(roomCode);
-    };
-  }, [roomCode]);
+  }, [roomCode, queue, queueIndex, settings, hostId, currentUserId]);
 
   function sendChat(message: string): void {
     if (!roomCode) return;
@@ -276,5 +274,6 @@ export function useListenParty({
     sendChat,
     hostId,
     spectrum,
+    settings,
   };
 }

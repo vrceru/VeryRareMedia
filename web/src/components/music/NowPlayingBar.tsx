@@ -94,6 +94,7 @@ export default function NowPlayingBar() {
   const {
     isExpanded,
     currentTrack,
+    canControlSession,
     upNext,
     isPlaying,
     shuffle,
@@ -217,13 +218,13 @@ export default function NowPlayingBar() {
       </button>
       <CurrentTrackLikeButton />
       <div role="group" aria-label="Playback controls" className="flex items-center justify-center max-[375px]:col-span-3">
-        <button type="button" onClick={skipPrev} aria-label="Previous track" className="grid size-11 place-items-center rounded-full text-white/85 focus-visible:outline-2 focus-visible:outline-[#D4AF37]">
+        <button type="button" disabled={!canControlSession} onClick={skipPrev} aria-label="Previous track" className="grid size-11 place-items-center rounded-full text-white/85 focus-visible:outline-2 focus-visible:outline-[#D4AF37] disabled:opacity-35">
           <SkipPreviousIcon className="size-5" />
         </button>
-        <button type="button" onClick={togglePlayPause} aria-label={isPlaying ? "Pause" : "Play"} className="grid size-11 place-items-center rounded-full bg-white text-black focus-visible:outline-2 focus-visible:outline-[#D4AF37]">
+        <button type="button" disabled={!canControlSession} onClick={togglePlayPause} aria-label={isPlaying ? "Pause" : "Play"} className="grid size-11 place-items-center rounded-full bg-white text-black focus-visible:outline-2 focus-visible:outline-[#D4AF37] disabled:opacity-35">
           {isPlaying ? <PauseIcon className="size-5" /> : <PlayIcon className="ml-0.5 size-5" />}
         </button>
-        <button type="button" onClick={skipNext} disabled={upNext.length === 0 && repeatMode !== "all"} aria-label="Next track" className="grid size-11 place-items-center rounded-full text-white/85 focus-visible:outline-2 focus-visible:outline-[#D4AF37] disabled:opacity-35">
+        <button type="button" onClick={skipNext} disabled={!canControlSession || (upNext.length === 0 && repeatMode !== "all")} aria-label="Next track" className="grid size-11 place-items-center rounded-full text-white/85 focus-visible:outline-2 focus-visible:outline-[#D4AF37] disabled:opacity-35">
           <SkipNextIcon className="size-5" />
         </button>
       </div>

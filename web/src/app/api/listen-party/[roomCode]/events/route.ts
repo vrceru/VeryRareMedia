@@ -1,5 +1,5 @@
 import { requireSession, unauthorized } from "@/lib/auth/requireSession";
-import { getRoomSnapshot, subscribeToRoom } from "@/lib/listenParty/store";
+import { getRoomSnapshot, isRoomParticipant, subscribeToRoom } from "@/lib/listenParty/store";
 import type { ListenPartyEvent } from "@/lib/listenParty/types";
 
 export const runtime = "nodejs";
@@ -12,7 +12,7 @@ function format(event: ListenPartyEvent): Uint8Array {
   return encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ roomCode: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ roomCode: string }> }) {
   const session = await requireSession();
   if (!session) return unauthorized();
 
@@ -20,9 +20,18 @@ export async function GET(_request: Request, { params }: { params: Promise<{ roo
   if (!getRoomSnapshot(roomCode)) {
     return new Response("Room not found", { status: 404 });
   }
+  if (!isRoomParticipant(roomCode, session.jellyfinUserId)) {
+    return new Response("Join the session first", { status: 403 });
+  }
 
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let unsubscribe: (() => void) | null = null;
+  function cleanup() {
+    if (heartbeat) clearInterval(heartbeat);
+    unsubscribe?.();
+    unsubscribe = null;
+    request.signal.removeEventListener("abort", cleanup);
+  }
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -40,14 +49,17 @@ export async function GET(_request: Request, { params }: { params: Promise<{ roo
         controller.close();
         return;
       }
-      send({ type: "state", room: snapshot });
-
       const subscription = subscribeToRoom(
         roomCode,
         { jellyfinUserId: session.jellyfinUserId, jellyfinUsername: session.jellyfinUsername },
         send
       );
-      unsubscribe = subscription?.unsubscribe ?? null;
+      if (!subscription) {
+        controller.close();
+        return;
+      }
+      unsubscribe = subscription.unsubscribe;
+      send({ type: "state", room: snapshot });
 
       heartbeat = setInterval(() => {
         try {
@@ -56,11 +68,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ roo
           if (heartbeat) clearInterval(heartbeat);
         }
       }, HEARTBEAT_INTERVAL_MS);
+      request.signal.addEventListener("abort", cleanup, { once: true });
+      if (request.signal.aborted) cleanup();
     },
-    cancel() {
-      if (heartbeat) clearInterval(heartbeat);
-      unsubscribe?.();
-    },
+    cancel: cleanup,
   });
 
   return new Response(stream, {

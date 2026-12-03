@@ -5,13 +5,17 @@ import {
   createRoom,
   getRoomSnapshot,
   joinRoom,
+  leaveRoom,
   setQueue,
+  setRoomSettings,
   setRoomSpectrum,
+  subscribeToRoom,
 } from "@/lib/listenParty/store";
 import type { ListenPartyTrack } from "@/lib/listenParty/types";
 import { sharedSpectrumFrom } from "@/lib/audio/spectrum";
 
 const ALICE = { jellyfinUserId: "alice-id", jellyfinUsername: "alice" };
+const BOB = { jellyfinUserId: "bob-id", jellyfinUsername: "bob" };
 
 function track(id: string, title: string): ListenPartyTrack {
   return { id, title };
@@ -81,6 +85,48 @@ describe("applyPlaybackAction", () => {
 
     const state = applyPlaybackAction(roomCode, ALICE.jellyfinUserId, { type: "seek", positionSeconds: 30 });
     expect(state).toEqual(expect.objectContaining({ isPlaying: true, positionSeconds: 30 }));
+  });
+
+  it("seeks without restarting a paused session", () => {
+    const { roomCode } = createRoom([track("t1", "One")], 0);
+    joinRoom(roomCode, ALICE);
+    applyPlaybackAction(roomCode, ALICE.jellyfinUserId, { type: "pause", positionSeconds: 10 });
+    expect(applyPlaybackAction(roomCode, ALICE.jellyfinUserId, { type: "seek", positionSeconds: 60 }))
+      .toMatchObject({ isPlaying: false, positionSeconds: 60 });
+  });
+});
+
+describe("room control and membership", () => {
+  const hostOnly = { name: "Late night", description: "Listening through an album", controlAccess: "host" } as const;
+
+  it("enforces host-only controls and applies updated settings to participants", () => {
+    const { roomCode } = createRoom([track("t1", "One")], 0, ALICE.jellyfinUserId, hostOnly);
+    joinRoom(roomCode, ALICE);
+    expect(joinRoom(roomCode, BOB)?.settings).toEqual(hostOnly);
+    expect(applyPlaybackAction(roomCode, BOB.jellyfinUserId, { type: "pause", positionSeconds: 5 })).toBeNull();
+    expect(setQueue(roomCode, BOB.jellyfinUserId, [track("t2", "Two")], 0)).toBeNull();
+    expect(setRoomSettings(roomCode, BOB.jellyfinUserId, { ...hostOnly, controlAccess: "everyone" })).toBe(false);
+    expect(setRoomSettings(roomCode, ALICE.jellyfinUserId, { ...hostOnly, controlAccess: "everyone" })).toBe(true);
+    expect(setQueue(roomCode, BOB.jellyfinUserId, [track("t2", "Two")], 0)?.queue[0].id).toBe("t2");
+  });
+
+  it("transfers host control on departure and stops sending events to the former participant", () => {
+    const { roomCode } = createRoom([track("t1", "One")], 0, ALICE.jellyfinUserId, hostOnly);
+    expect(subscribeToRoom(roomCode, BOB, () => {})).toBeNull();
+    joinRoom(roomCode, ALICE);
+    joinRoom(roomCode, BOB);
+    const formerHostEvents: string[] = [];
+    const newHostEvents: string[] = [];
+    const unsubAlice = subscribeToRoom(roomCode, ALICE, (event) => formerHostEvents.push(event.type));
+    const unsubBob = subscribeToRoom(roomCode, BOB, (event) => newHostEvents.push(event.type));
+    leaveRoom(roomCode, ALICE.jellyfinUserId);
+    expect(getRoomSnapshot(roomCode)?.hostId).toBe(BOB.jellyfinUserId);
+    expect(formerHostEvents).toEqual([]);
+    expect(newHostEvents).toEqual(["participant-left", "settings"]);
+    expect(applyPlaybackAction(roomCode, BOB.jellyfinUserId, { type: "pause", positionSeconds: 5 })?.isPlaying).toBe(false);
+    unsubAlice?.unsubscribe();
+    unsubBob?.unsubscribe();
+    leaveRoom(roomCode, BOB.jellyfinUserId);
   });
 });
 

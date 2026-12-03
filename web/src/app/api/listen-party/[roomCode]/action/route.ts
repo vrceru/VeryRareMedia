@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession, unauthorized } from "@/lib/auth/requireSession";
-import { applyPlaybackAction } from "@/lib/listenParty/store";
+import { applyPlaybackAction, getRoomControlAccess } from "@/lib/listenParty/store";
 import type { ListenPartyActionType } from "@/lib/listenParty/types";
 
 export const runtime = "nodejs";
@@ -29,6 +29,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ roo
   }
 
   const { roomCode } = await params;
+  if (getRoomControlAccess(roomCode, session.jellyfinUserId) === "restricted") {
+    return NextResponse.json({ error: "Only the current host controls playback." }, { status: 403 });
+  }
   const state = applyPlaybackAction(roomCode, session.jellyfinUserId, {
     type: type as ListenPartyActionType,
     positionSeconds,

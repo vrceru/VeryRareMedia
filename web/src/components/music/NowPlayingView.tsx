@@ -55,6 +55,7 @@ const playerViews = [
 export default function NowPlayingView() {
   const {
     currentTrack,
+    canControlSession,
     upNext,
     recentlyPlayed,
     isPlaying,
@@ -118,6 +119,7 @@ export default function NowPlayingView() {
     <>
       <button
         onClick={toggleShuffle}
+        disabled={!canControlSession}
         aria-label="Shuffle"
         title="Shuffle"
         aria-pressed={shuffle}
@@ -128,6 +130,7 @@ export default function NowPlayingView() {
 
       <button
         onClick={skipPrev}
+        disabled={!canControlSession}
         aria-label="Previous track"
         title="Previous track"
         className="text-white/80 transition hover:text-white"
@@ -137,6 +140,7 @@ export default function NowPlayingView() {
 
       <button
         onClick={togglePlayPause}
+        disabled={!canControlSession}
         aria-label={isPlaying ? "Pause" : "Play"}
         title={isPlaying ? "Pause" : "Play"}
         className="
@@ -161,6 +165,7 @@ export default function NowPlayingView() {
 
       <button
         onClick={skipNext}
+        disabled={!canControlSession}
         aria-label="Next track"
         title="Next track"
         className="text-white/80 transition hover:text-white"
@@ -170,6 +175,7 @@ export default function NowPlayingView() {
 
       <button
         onClick={cycleRepeat}
+        disabled={!canControlSession}
         aria-label="Repeat"
         title="Repeat"
         aria-pressed={repeatMode !== "off"}
@@ -207,7 +213,7 @@ export default function NowPlayingView() {
   );
   const mobileDock = (
     <div className="hidden w-full max-w-[460px] space-y-0.5 px-2 hud:col-start-1 hud:row-start-2 hud:block player-landscape:col-start-2 player-landscape:row-start-1 player-landscape:self-center">
-      <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(currentTime, duration || 1)} disabled={duration <= 0} aria-label="Seek in track" aria-valuetext={formatTimecode(currentTime)} onChange={(event) => seekTo(event.currentTarget.valueAsNumber)} className="block h-6 w-full accent-[#F3C969]" />
+      <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(currentTime, duration || 1)} disabled={duration <= 0 || !canControlSession} aria-label="Seek in track" aria-valuetext={formatTimecode(currentTime)} onChange={(event) => seekTo(event.currentTarget.valueAsNumber)} className="block h-6 w-full accent-[#F3C969]" />
       {timeLabels}
       {!lyricsOpen && (
         <div className="text-center">
@@ -306,7 +312,7 @@ export default function NowPlayingView() {
               </div>
 
               <div className="w-full hud:hidden">
-                <ProgressBar progress={progressPercent} className="h-1.5" onSeek={(percent) => seekTo((percent / 100) * duration)} />
+                <ProgressBar progress={progressPercent} className="h-1.5" onSeek={canControlSession ? (percent) => seekTo((percent / 100) * duration) : undefined} />
                 <div className="mt-1">{timeLabels}</div>
               </div>
 

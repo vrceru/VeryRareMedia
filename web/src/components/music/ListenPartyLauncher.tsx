@@ -4,8 +4,12 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import { UsersIcon } from "@/components/music/icons";
+import SessionSettingsFields from "@/components/music/SessionSettingsFields";
+import { DEFAULT_LISTEN_PARTY_SETTINGS, LISTEN_PARTY_ROOM_CODE } from "@/lib/listenParty/settings";
+import type { ListenPartyPresetSummary } from "@/lib/listenParty/types";
+import { useMusicResource } from "@/lib/hooks/useMusicResource";
 
-type LauncherMode = "start" | "join";
+type LauncherMode = "start" | "join" | "saved";
 
 interface Props {
   hudTriggerClassName?: string;
@@ -25,6 +29,10 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
   const [joinCode, setJoinCode] = useState("");
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [settings, setSettings] = useState(DEFAULT_LISTEN_PARTY_SETTINGS);
+  const saved = useMusicResource<{ presets: ListenPartyPresetSummary[] }>(
+    open && mode === "saved" ? "/api/listen-party/presets" : null,
+  );
 
   function close() {
     setOpen(false);
@@ -33,8 +41,8 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
     setError(null);
   }
 
-  async function handleStart() {
-    if (!currentTrack || starting) return;
+  async function openSession(body: object) {
+    if (starting) return;
     setStarting(true);
     setError(null);
 
@@ -42,7 +50,7 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
       const response = await fetch("/api/listen-party", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ queue, queueIndex }),
+        body: JSON.stringify(body),
       });
       if (!response.ok) throw new Error("Failed to create listen party");
 
@@ -66,10 +74,18 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
     }
   }
 
+  function handleStart(event: FormEvent) {
+    event.preventDefault();
+    if (currentTrack) void openSession({ queue, queueIndex, settings });
+  }
+
   function handleJoin(event: FormEvent) {
     event.preventDefault();
     const code = joinCode.trim().toUpperCase();
-    if (!code) return;
+    if (!LISTEN_PARTY_ROOM_CODE.test(code)) {
+      setError("Enter the six-character room code.");
+      return;
+    }
     close();
     onNavigate?.();
     router.push(`/home/music?party=${code}`);
@@ -151,10 +167,14 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
             >
               Join
             </button>
+            <button type="button" onClick={() => setMode("saved")}
+              className={`flex-1 rounded-md py-1.5 text-xs font-medium transition ${mode === "saved" ? "bg-white text-black" : "text-white/60 hover:text-white"}`}>
+              Saved
+            </button>
           </div>
 
           {mode === "start" ? (
-            <div>
+            <form onSubmit={handleStart} className="max-h-[60dvh] space-y-3 overflow-y-auto overscroll-contain">
               {currentTrack ? (
                 <p className="mb-2 truncate text-xs text-white/50">
                   Starts from <span className="text-white/80">{currentTrack.title}</span>
@@ -163,10 +183,10 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
                 <p className="mb-2 text-xs text-white/40">Play something first to start a party.</p>
               )}
 
+              <SessionSettingsFields settings={settings} onChange={setSettings} />
               <button
-                type="button"
-                onClick={handleStart}
-                disabled={!currentTrack || starting}
+                type="submit"
+                disabled={!currentTrack || starting || !settings.name.trim()}
                 className="
                   w-full
                   rounded-lg
@@ -182,10 +202,10 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
                   disabled:opacity-40
                 "
               >
-                {starting ? "Starting…" : "Start a Listen Party"}
+                {starting ? "Starting…" : "Start session"}
               </button>
-            </div>
-          ) : (
+            </form>
+          ) : mode === "join" ? (
             <form onSubmit={handleJoin} className="flex gap-2">
               <input
                 type="text"
@@ -235,6 +255,21 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
                 Join
               </button>
             </form>
+          ) : (
+            <div className="max-h-[60dvh] space-y-2 overflow-y-auto overscroll-contain">
+              {saved.status === "loading" && <p role="status" className="text-sm text-white/65">Loading saved sessions…</p>}
+              {(saved.status === "error" || saved.status === "missing") && <p role="alert" className="text-sm text-red-200">Saved sessions couldn’t load.</p>}
+              {saved.status === "ready" && (saved.data.presets.length === 0
+                ? <p className="text-sm text-white/65">Save a setup from a session you host.</p>
+                : saved.data.presets.map((preset) => (
+                    <button key={preset.id} type="button" disabled={starting}
+                      onClick={() => void openSession({ presetId: preset.id })}
+                      className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-white/10 px-3 py-2 text-left text-sm hover:bg-white/10 disabled:opacity-50">
+                      <span className="min-w-0 truncate">{preset.settings.name}</span>
+                      <span className="shrink-0 text-xs text-[#F3C969]">Reopen</span>
+                    </button>
+                  )))}
+            </div>
           )}
 
           {error && <p className="mt-2 text-xs text-red-400">{error}</p>}

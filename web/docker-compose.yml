@@ -28,6 +28,7 @@ services:
       IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}
       WISHLIST_DATA_PATH: ${WISHLIST_DATA_PATH:-/app/data/wishlist}
       GAME_GENRE_CACHE_PATH: ${GAME_GENRE_CACHE_PATH:-/app/data/genre-cache}
+      LISTEN_PARTY_DATA_PATH: ${LISTEN_PARTY_DATA_PATH:-/app/data/listen-parties}
     volumes:
       # Only mounted if GAMES_LIBRARY_HOST_PATH is set — maps your real game
       # library on the host into the container at the same path the app

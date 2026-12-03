@@ -26,6 +26,8 @@ type AudioControls = Pick<ReturnType<typeof useMusicPlayback>,
   | "flowEnabled" | "flowSupported" | "toggleFlow" | "flowSeconds" | "setFlowSeconds"
   | "flowStrength" | "setFlowStrength"
 >;
+type SessionTransport = Pick<ReturnType<typeof useMusicPlayback>, "play" | "pausePlayback" | "seekTo" | "syncQueue">;
+type SessionAccess = { canControl: boolean; isHost: boolean };
 
 interface MusicPlayerContextValue extends AudioControls {
   audioRef: RefObject<HTMLAudioElement | null>;
@@ -34,6 +36,9 @@ interface MusicPlayerContextValue extends AudioControls {
   setSpectrumRoom: (room: SpectrumRoom | null) => void;
   currentTrack: PlayerTrack | null;
   currentTrackFavorite: ReturnType<typeof useTrackFavorite>;
+  sessionTransport: SessionTransport;
+  canControlSession: boolean;
+  setSessionAccess: (access: SessionAccess | null) => void;
   queue: PlayerTrack[];
   queueIndex: number;
   upNext: { entry: number; track: PlayerTrack }[];
@@ -90,7 +95,9 @@ const MusicPlayerContext = createContext<MusicPlayerContextValue | null>(null);
 
 export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const [activeOutputDeviceId, setActiveOutputDeviceId] = useState<string | null>(null);
-  const playback = useMusicPlayback(activeOutputDeviceId ?? undefined);
+  const [sessionAccess, setSessionAccess] = useState<SessionAccess | null>(null);
+  const canControlSession = sessionAccess?.canControl ?? true;
+  const playback = useMusicPlayback(activeOutputDeviceId ?? undefined, sessionAccess?.isHost ?? true);
   const { audioRef, audioElementVersion } = playback;
   const currentTrackFavorite = useTrackFavorite(playback.currentTrack?.id ?? "", playback.currentTrack?.isFavorite);
 
@@ -181,10 +188,33 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     setActiveOutputDeviceId(deviceId);
   }
 
+  function allowControl<Args extends unknown[]>(action: (...args: Args) => void) {
+    return (...args: Args) => {
+      if (canControlSession) action(...args);
+    };
+  }
+
   return (
     <MusicPlayerContext.Provider
       value={{
         ...playback,
+        sessionTransport: playback,
+        canControlSession,
+        setSessionAccess,
+        play: allowControl(playback.play),
+        pausePlayback: allowControl(playback.pausePlayback),
+        togglePlayPause: allowControl(playback.togglePlayPause),
+        seekTo: allowControl(playback.seekTo),
+        skipNext: allowControl(playback.skipNext),
+        skipPrev: allowControl(playback.skipPrev),
+        playTrack: allowControl(playback.playTrack),
+        playQueue: allowControl(playback.playQueue),
+        playShuffledQueue: allowControl(playback.playShuffledQueue),
+        playUpcoming: allowControl(playback.playUpcoming),
+        reorderUpcoming: allowControl(playback.reorderUpcoming),
+        removeFromQueue: allowControl(playback.removeFromQueue),
+        toggleShuffle: allowControl(playback.toggleShuffle),
+        cycleRepeat: allowControl(playback.cycleRepeat),
         currentTrackFavorite,
         spectrumRoom,
         setSpectrumRoom,

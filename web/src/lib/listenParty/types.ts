@@ -10,6 +10,12 @@ export interface ListenPartyParticipant {
   joinedAt: number;
 }
 
+export interface ListenPartySettings {
+  name: string;
+  description: string;
+  controlAccess: "everyone" | "host";
+}
+
 // Deliberately structurally identical to MusicPlayerContext's PlayerTrack —
 // the room's queue is that same track shape, just named for this module so
 // the server layer doesn't import a "use client" file's types.
@@ -21,6 +27,17 @@ export interface ListenPartyTrack {
   albumTitle?: string;
   duration?: string;
 }
+
+export interface ListenPartyPreset {
+  id: string;
+  savedAt: number;
+  settings: ListenPartySettings;
+  queue: ListenPartyTrack[];
+  queueIndex: number;
+  spectrum: SharedSpectrum | null;
+}
+
+export type ListenPartyPresetSummary = Pick<ListenPartyPreset, "id" | "savedAt" | "settings"> & { trackCount: number };
 
 export interface ListenPartyPlaybackState {
   isPlaying: boolean;
@@ -44,6 +61,7 @@ export interface ListenPartyRoomSnapshot {
   participants: ListenPartyParticipant[];
   chatLog: ListenPartyChatMessage[];
   playback: ListenPartyPlaybackState;
+  settings: ListenPartySettings;
   hostId?: string;
   spectrum?: SharedSpectrum | null;
 }
@@ -52,6 +70,7 @@ export type ListenPartyEvent =
   | { type: "state"; room: ListenPartyRoomSnapshot }
   | { type: "participant-joined"; participant: ListenPartyParticipant }
   | { type: "participant-left"; jellyfinUserId: string }
+  | { type: "settings"; settings: ListenPartySettings; hostId?: string }
   | { type: "playback"; state: ListenPartyPlaybackState }
   | { type: "spectrum"; settings: SharedSpectrum | null }
   | { type: "queue"; queue: ListenPartyTrack[]; queueIndex: number }

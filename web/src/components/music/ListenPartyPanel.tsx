@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { ListenPartyChatMessage, ListenPartyParticipant } from "@/lib/listenParty/types";
+import type { ListenPartyChatMessage, ListenPartyParticipant, ListenPartySettings } from "@/lib/listenParty/types";
 import type { ListenPartyConnectionStatus } from "@/lib/hooks/useListenParty";
+import SessionSettingsFields from "@/components/music/SessionSettingsFields";
 
 interface ListenPartyPanelProps {
   roomCode: string;
@@ -12,6 +13,7 @@ interface ListenPartyPanelProps {
   onSendChat: (message: string) => void;
   currentUserId: string;
   hostId?: string;
+  settings: ListenPartySettings;
   onLeave: () => void;
 }
 
@@ -30,12 +32,49 @@ export default function ListenPartyPanel({
   onSendChat,
   currentUserId,
   hostId,
+  settings,
   onLeave,
 }: ListenPartyPanelProps) {
   const [message, setMessage] = useState("");
   const [collapsed, setCollapsed] = useState(false);
   const [inviteStatus, setInviteStatus] = useState<"idle" | "copied" | "manual">("idle");
+  const [edit, setEdit] = useState<ListenPartySettings | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [presetStatus, setPresetStatus] = useState<"idle" | "saving" | "saved" | "full" | "error">("idle");
   const connected = connectionStatus === "connected";
+  const isHost = hostId === currentUserId;
+
+  async function saveSettings(event: FormEvent) {
+    event.preventDefault();
+    if (!edit || !isHost || saving) return;
+    setSaving(true);
+    setSaveError(false);
+    try {
+      const response = await fetch(`/api/listen-party/${roomCode}/settings`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(edit),
+      });
+      if (!response.ok) throw new Error("Could not save session settings");
+      setEdit(null);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveSetup() {
+    if (presetStatus === "saving") return;
+    setPresetStatus("saving");
+    try {
+      const response = await fetch(`/api/listen-party/${roomCode}/preset`, { method: "PUT" });
+      setPresetStatus(response.ok ? "saved" : response.status === 409 ? "full" : "error");
+    } catch {
+      setPresetStatus("error");
+    }
+  }
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -99,7 +138,7 @@ export default function ListenPartyPanel({
     <div className="flex h-full w-80 shrink-0 flex-col rounded-2xl border border-white/10 bg-black/40 backdrop-blur-2xl hud:h-[min(26rem,65dvh)] hud:min-h-[14rem] hud:w-full">
       <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-4">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-white">VRM Sessions</p>
+          <h2 className="truncate text-sm font-semibold text-white">{settings.name}</h2>
           <p className="flex items-center gap-1.5 text-xs text-white/50">
             <span
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${connectionStatus === "connected" ? "bg-[#D4AF37]" : "bg-white/40"}`}
@@ -181,6 +220,39 @@ export default function ListenPartyPanel({
         {inviteStatus === "copied" ? "Invite link copied." : "Copy the room code above to invite someone."}
       </p>}
 
+      {(settings.description || settings.controlAccess === "host" || isHost) && (
+        <div className="space-y-1 border-b border-white/10 px-4 py-2 text-xs text-white/65">
+          {settings.description && <p className="line-clamp-2 wrap-break-word">{settings.description}</p>}
+          {settings.controlAccess === "host" && <p>Host controls playback and the queue.</p>}
+          {isHost && !edit && (
+            <div className="flex flex-wrap gap-x-4">
+              <button type="button" onClick={() => { setSaveError(false); setEdit(settings); }}
+                className="min-h-9 font-medium text-[#F3C969] hover:underline">Session settings</button>
+              <button type="button" onClick={() => void saveSetup()} disabled={presetStatus === "saving"}
+                className="min-h-9 font-medium text-[#F3C969] hover:underline">Save setup</button>
+            </div>
+          )}
+          {presetStatus !== "idle" && <p role="status">
+            {presetStatus === "saving" ? "Saving session setup…" : presetStatus === "saved" ? "Saved to Sessions."
+              : presetStatus === "full" ? "Your saved sessions list is full." : "Couldn’t save the setup. Try again."}
+          </p>}
+        </div>
+      )}
+
+      {isHost && edit && (
+        <form onSubmit={saveSettings} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+          <SessionSettingsFields settings={edit} onChange={setEdit} />
+          {saveError && <p role="alert" className="text-xs text-red-200">Settings couldn’t be saved. Try again.</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setEdit(null)} disabled={saving} className="min-h-11 px-2 text-xs text-white/80">Cancel</button>
+            <button type="submit" disabled={saving || !edit.name.trim()} className="min-h-11 rounded-full bg-white px-4 text-xs font-semibold text-black disabled:opacity-40">
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div hidden={isHost && edit !== null} className="min-h-0 flex-1 flex-col [&:not([hidden])]:flex">
       <div className="flex flex-wrap gap-1.5 border-b border-white/10 px-4 py-3">
         {participants.length === 0 && (
           <span className="text-xs text-white/40">Waiting for others to join…</span>
@@ -260,6 +332,7 @@ export default function ListenPartyPanel({
           Send
         </button>
       </form>
+      </div>
     </div>
   );
 }

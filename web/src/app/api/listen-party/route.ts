@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { requireSession, unauthorized } from "@/lib/auth/requireSession";
 import { checkPartyCreateRateLimit } from "@/lib/auth/partyRateLimit";
 import { createRoom } from "@/lib/listenParty/store";
+import { DEFAULT_LISTEN_PARTY_SETTINGS, parseListenPartySettings } from "@/lib/listenParty/settings";
+import { getListenPartyPreset } from "@/lib/listenParty/presets";
+import { logServerError } from "@/lib/logger";
 import type { ListenPartyTrack } from "@/lib/listenParty/types";
 
 export const runtime = "nodejs";
@@ -32,11 +35,27 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => null)) as
-    | { queue?: unknown; queueIndex?: unknown }
+    | { queue?: unknown; queueIndex?: unknown; settings?: unknown; presetId?: unknown }
     | null;
+  if (body?.presetId !== undefined) {
+    if (typeof body.presetId !== "string") {
+      return NextResponse.json({ error: "Invalid saved session ID." }, { status: 400 });
+    }
+    try {
+      const preset = await getListenPartyPreset(session.jellyfinUserId, body.presetId);
+      if (!preset) return NextResponse.json({ error: "Saved session not found." }, { status: 404 });
+      const room = createRoom(preset.queue, preset.queueIndex, session.jellyfinUserId, preset.settings, preset.spectrum);
+      return NextResponse.json({ roomCode: room.roomCode }, { status: 201 });
+    } catch (error) {
+      logServerError("Open saved session", error);
+      return NextResponse.json({ error: "Couldn’t open the saved session." }, { status: 500 });
+    }
+  }
 
   const queue = Array.isArray(body?.queue) ? body.queue.filter(isTrack) : [];
   const rawIndex = body?.queueIndex;
+  const settings = body?.settings === undefined ? DEFAULT_LISTEN_PARTY_SETTINGS : parseListenPartySettings(body.settings);
+  if (!settings) return NextResponse.json({ error: "Invalid session settings." }, { status: 400 });
 
   if (queue.length === 0) {
     return NextResponse.json({ error: "A non-empty queue is required" }, { status: 400 });
@@ -50,6 +69,6 @@ export async function POST(request: Request) {
 
   const queueIndex = typeof rawIndex === "number" ? rawIndex : 0;
 
-  const room = createRoom(queue, queueIndex, session.jellyfinUserId);
+  const room = createRoom(queue, queueIndex, session.jellyfinUserId, settings);
   return NextResponse.json({ roomCode: room.roomCode }, { status: 201 });
 }
