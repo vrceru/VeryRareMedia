@@ -9,12 +9,13 @@ type LauncherMode = "start" | "join";
 
 interface Props {
   hudTriggerClassName?: string;
+  label?: string;
   inline?: boolean;
   playerButton?: boolean;
   onNavigate?: () => void;
 }
 
-export default function ListenPartyLauncher({ hudTriggerClassName, inline = false, playerButton = false, onNavigate }: Props) {
+export default function ListenPartyLauncher({ hudTriggerClassName, label = "Sessions", inline = false, playerButton = false, onNavigate }: Props) {
   const router = useRouter();
   const { currentTrack, queue, queueIndex } = useMusicPlayer();
   const panelId = useId();
@@ -44,7 +45,7 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ queue, queueIndex }),
       });
-      if (!response.ok) throw new Error("Failed to create listen party");
+      if (!response.ok) throw new Error("Could not start the music session");
 
       const { roomCode } = (await response.json()) as { roomCode: string };
 
@@ -60,7 +61,7 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
       onNavigate?.();
       router.push(`/home/music?party=${roomCode}`);
     } catch {
-      setError("Couldn't start a listen party. Try again.");
+      setError("Could not start the music session. Try again.");
     } finally {
       setStarting(false);
     }
@@ -112,7 +113,7 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
         `}
       >
         <UsersIcon className={hudTriggerClassName ? "size-5 text-[#F3C969]" : "h-4 w-4"} />
-        {!playerButton && (hudTriggerClassName ? "Sessions" : "Listen Together")}
+        {!playerButton && label}
       </button>
 
       {open && (
@@ -160,7 +161,7 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
                   Starts from <span className="text-white/80">{currentTrack.title}</span>
                 </p>
               ) : (
-                <p className="mb-2 text-xs text-white/40">Play something first to start a party.</p>
+                <p className="mb-2 text-xs text-white/40">Play a track to start a music session.</p>
               )}
 
               <button
@@ -182,7 +183,7 @@ export default function ListenPartyLauncher({ hudTriggerClassName, inline = fals
                   disabled:opacity-40
                 "
               >
-                {starting ? "Starting…" : "Start a Listen Party"}
+                {starting ? "Starting…" : "Start session"}
               </button>
             </div>
           ) : (

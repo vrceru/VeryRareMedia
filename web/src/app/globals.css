@@ -38,7 +38,9 @@ body {
 }
 
 html:has([data-player-overlay]),
-body:has([data-player-overlay]) {
+body:has([data-player-overlay]),
+html:has([data-media-overlay]),
+body:has([data-media-overlay]) {
   overflow: hidden;
   overscroll-behavior: none;
 }

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cardGradientFor, heroBackdropFor, initialsFor } from "@/lib/backdrop";
 import { useImageWithFallbacks } from "@/lib/hooks/useImageWithFallbacks";
 import { useJellyfinPlayer } from "@/lib/hooks/useJellyfinPlayer";
@@ -19,7 +19,10 @@ function CornerBracket({ className }: { className: string }) {
 // to a different item. Sharing one long-lived hook would leave a failed lookup
 // stuck on the placeholder for every item opened afterwards.
 function ModalBackdrop({ itemId }: { itemId: string }) {
-  const { attachRef, src, exhausted, onError } = useImageWithFallbacks([`/api/jellyfin/image/${itemId}?type=Backdrop`]);
+  const { attachRef, src, exhausted, onError } = useImageWithFallbacks([
+    `/api/jellyfin/image/${itemId}?type=Backdrop`,
+    `/api/jellyfin/image/${itemId}?type=Primary`,
+  ]);
 
   if (exhausted) {
     return (
@@ -115,6 +118,9 @@ function TrailerPlayer({ trailerId }: { trailerId: string }) {
 
 export default function MediaDetailModal() {
   const { activeItem, close } = useMediaModal();
+  const titleId = useId();
+  const episodesHeading = useRef<HTMLHeadingElement>(null);
+  const reduceMotion = useReducedMotion();
   const pathname = usePathname();
   const router = useRouter();
   const [creatingParty, setCreatingParty] = useState(false);
@@ -171,7 +177,7 @@ export default function MediaDetailModal() {
     };
   }, [activeItem]);
 
-  async function handleWatchTogether() {
+  async function handleStartSession() {
     if (!playTargetId || creatingParty) return;
 
     setCreatingParty(true);
@@ -184,7 +190,7 @@ export default function MediaDetailModal() {
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? "Failed to create watch party");
+        throw new Error(body?.error ?? "Could not start the video session");
       }
 
       const { roomCode } = (await response.json()) as { roomCode: string };
@@ -201,7 +207,7 @@ export default function MediaDetailModal() {
       close();
       router.push(`/watch/${playTargetId}?party=${roomCode}&from=${encodeURIComponent(pathname)}`);
     } catch (error) {
-      setPartyError(error instanceof Error ? error.message : "Failed to create watch party");
+      setPartyError(error instanceof Error ? error.message : "Could not start the video session");
       setCreatingParty(false);
     }
   }
@@ -244,7 +250,7 @@ export default function MediaDetailModal() {
 
   const item = detail ?? activeItem;
   // A Series has no media file of its own — Jellyfin can't negotiate playback
-  // for one directly. Play/Watch Together always need a real episode id.
+  // for one directly. Playback and Sessions always need a real episode id.
   const playTargetId = item?.type === "Series" ? defaultEpisodeId : item?.id;
   const playTargetPending = item?.type === "Series" && !defaultEpisodeId;
   const hasTrailer = item?.type === "Movie" || item?.type === "Series";
@@ -279,6 +285,7 @@ export default function MediaDetailModal() {
     <AnimatePresence>
       {activeItem && item && (
         <motion.div
+          data-media-overlay
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -295,13 +302,17 @@ export default function MediaDetailModal() {
             p-4
             backdrop-blur-md
             sm:p-8
+            hud:p-0
           "
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 12 }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            initial={reduceMotion ? false : { opacity: 0, scale: 0.97, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 12 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
+            exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.97, y: reduceMotion ? 0 : 12 }}
+            transition={{ duration: reduceMotion ? 0 : 0.25, ease: "easeOut" }}
             onClick={(event) => event.stopPropagation()}
             className="
               relative
@@ -317,6 +328,7 @@ export default function MediaDetailModal() {
               bg-black/95
               shadow-[0_20px_80px_rgba(0,0,0,0.6)]
               backdrop-blur-2xl
+              hud:h-dvh hud:max-h-none hud:max-w-none hud:rounded-none hud:border-0 hud:bg-black
             "
           >
             <button
@@ -342,18 +354,22 @@ export default function MediaDetailModal() {
                 transition
                 hover:border-white/30
                 hover:text-white
+                hud:right-auto hud:left-[max(1rem,env(safe-area-inset-left))] hud:top-[max(0.5rem,env(safe-area-inset-top))] hud:h-11 hud:w-11
               "
             >
-              ✕
+              <span aria-hidden="true" className="hud:hidden">✕</span>
+              <svg viewBox="0 0 24 24" className="hidden size-5 hud:block" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                <path d="m15 18-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             </button>
 
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <div className="relative h-48 w-full sm:h-64">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain hud:pb-[env(safe-area-inset-bottom)]">
+              <div className="relative h-48 w-full sm:h-64 hud:h-[clamp(15rem,57svh,32rem)]">
                 <ModalBackdrop key={item.id} itemId={item.id} />
-                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-black/10" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-black/10 hud:bg-[linear-gradient(to_top,#000_0%,rgba(0,0,0,.65)_27%,transparent_66%,rgba(0,0,0,.3)_100%)]" />
               </div>
 
-              <div className="flex flex-col gap-6 px-6 pb-8 sm:flex-row sm:px-8">
+              <div className="flex flex-col gap-6 px-6 pb-8 sm:flex-row sm:px-8 hud:relative hud:-mt-18 hud:px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))]">
                 <div
                   className={`
                     relative
@@ -370,6 +386,7 @@ export default function MediaDetailModal() {
                     sm:-mt-28
                     sm:h-64
                     sm:w-44
+                    hud:hidden
                     ${cardGradientFor(item.id)}
                   `}
                 >
@@ -381,7 +398,7 @@ export default function MediaDetailModal() {
                   <ModalPoster key={item.id} itemId={item.id} title={item.title} />
                 </div>
 
-                <div className="flex-1 pt-2 sm:pt-4">
+                <div className="min-w-0 flex-1 pt-2 sm:pt-4 hud:pt-0">
                   <span
                     className="
                       mb-3
@@ -403,7 +420,7 @@ export default function MediaDetailModal() {
                     {item.type}
                   </span>
 
-                  <h2 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+                  <h2 id={titleId} className="text-3xl font-semibold tracking-tight text-white sm:text-4xl hud:text-balance hud:text-[clamp(1.85rem,7.5vw,3.25rem)] hud:leading-tight">
                     {item.title}
                   </h2>
 
@@ -467,7 +484,7 @@ export default function MediaDetailModal() {
                     )}
                   </div>
 
-                  <div className="mt-5 flex flex-wrap gap-3">
+                  <div className="mt-5 flex flex-wrap gap-3 hud:grid hud:grid-cols-2 hud:gap-2.5 hud:[&_a]:min-h-11 hud:[&_a]:justify-center hud:[&_a]:px-3 hud:[&_button]:min-h-11 hud:[&_button]:justify-center hud:[&_button]:px-3">
                     <Link
                       href={`/watch/${playTargetId ?? item.id}?from=${encodeURIComponent(pathname)}`}
                       onClick={(event) => {
@@ -501,7 +518,7 @@ export default function MediaDetailModal() {
                     </Link>
 
                     <button
-                      onClick={handleWatchTogether}
+                      onClick={handleStartSession}
                       disabled={creatingParty || playTargetPending}
                       className="
                         flex
@@ -526,8 +543,20 @@ export default function MediaDetailModal() {
                       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
                         <path d="M17 20h5v-2a4 4 0 0 0-3-3.87M9 20H4v-2a4 4 0 0 1 3-3.87m6-8.13a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm-6 1a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
-                      {creatingParty ? "Starting…" : "Watch Together"}
+                      {creatingParty ? "Starting…" : "Start session"}
                     </button>
+                    {seasons.length > 0 && (
+                      <button
+                        type="button"
+                        className="hidden rounded-full border border-white/30 bg-white/5 text-sm font-semibold text-white hud:block"
+                        onClick={() => {
+                          episodesHeading.current?.focus({ preventScroll: true });
+                          episodesHeading.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "instant" : "smooth" });
+                        }}
+                      >
+                        Episodes
+                      </button>
+                    )}
 
                     {hasTrailer && (
                       <button
@@ -657,13 +686,17 @@ export default function MediaDetailModal() {
               )}
 
               {!loadingSeasons && seasons.length > 0 && (
-                <div className="border-t border-white/10 px-6 py-6 sm:px-8">
+                <div className="border-t border-white/10 px-6 py-6 sm:px-8 hud:px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))]">
+                  <h3 ref={episodesHeading} tabIndex={-1} className="sr-only hud:not-sr-only hud:mb-4 hud:scroll-mt-[calc(4rem+env(safe-area-inset-top))] hud:text-xl hud:font-semibold">
+                    Episodes
+                  </h3>
                   <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
                     <div className="flex flex-wrap gap-2">
                       {seasons.map((season) => (
                         <button
                           key={season.number}
                           onClick={() => setSelectedSeason(season.number)}
+                          aria-pressed={selectedSeason === season.number}
                           className={`
                             rounded-full
                             border

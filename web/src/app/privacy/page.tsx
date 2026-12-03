@@ -26,7 +26,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <span className="text-white/90">Watch and listen activity.</span> Playback position and
-            history are recorded so Continue Watching, resume points, and Listen Together sync work
+            history are recorded so Continue Watching, resume points, and music session sync work
             correctly.
           </li>
           <li>

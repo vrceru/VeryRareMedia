@@ -34,10 +34,10 @@ interface Props {
   libraries: { id: string; name: string }[];
   username: string;
   isAdmin: boolean;
-  onWatchTogether: () => void;
+  onVideoSessions: () => void;
 }
 
-export default function MobileBrowseDock({ libraries, username, isAdmin, onWatchTogether }: Props) {
+export default function MobileBrowseDock({ libraries, username, isAdmin, onVideoSessions }: Props) {
   const pathname = usePathname();
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [focusSheet, setFocusSheet] = useState(false);
@@ -134,8 +134,11 @@ export default function MobileBrowseDock({ libraries, username, isAdmin, onWatch
                 )}
                 {sheet === "More" && (
                   <>
-                    <ListenPartyLauncher hudTriggerClassName={itemClass} inline onNavigate={() => close()} />
-                    <button type="button" className={itemClass} onClick={() => { close(); onWatchTogether(); }}>Watch Together</button>
+                    <section className="mb-2 border-b border-white/15 pb-2" aria-label="Sessions">
+                      <h3 className="px-3 pt-2 text-xs font-semibold text-white/75">Sessions</h3>
+                      <ListenPartyLauncher hudTriggerClassName={itemClass} label="Music" inline onNavigate={() => close()} />
+                      <button type="button" className={itemClass} aria-label="Video Sessions" onClick={() => { close(); onVideoSessions(); }}>Video</button>
+                    </section>
                     {links([
                       { href: "/home/settings", label: "Settings" },
                       { href: "/home/requests", label: "Requests" },

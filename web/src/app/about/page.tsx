@@ -20,7 +20,7 @@ export default function AboutPage() {
           <li>A full music library with lyrics, queueing, and playlists</li>
           <li>Live channels alongside the on-demand catalog</li>
           <li>A curated games library for titles the Society already owns</li>
-          <li>Watch Together and Listen Together — real-time synced rooms for watching or listening as a group</li>
+          <li>Sessions — real-time synced rooms for watching or listening as a group</li>
         </ul>
       </section>
 

@@ -83,7 +83,7 @@ function BrowseChrome({ children, libraries, profile, username, isAdmin }: Brows
           libraries={libraries}
           username={username}
           isAdmin={isAdmin}
-          onWatchTogether={() => setPartyMenuOpen(true)}
+          onVideoSessions={() => setPartyMenuOpen(true)}
         />
       )}
 

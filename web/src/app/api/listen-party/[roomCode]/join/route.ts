@@ -15,7 +15,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ ro
   });
 
   if (!room) {
-    return NextResponse.json({ error: "That listen party doesn't exist anymore." }, { status: 404 });
+    return NextResponse.json({ error: "That music session doesn't exist anymore." }, { status: 404 });
   }
 
   return NextResponse.json({ room });

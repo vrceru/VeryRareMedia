@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { heroBackdropFor, initialsFor } from "@/lib/backdrop";
 import type { MediaItem } from "@/lib/jellyfin/mappers";
 import { useImageWithFallbacks } from "@/lib/hooks/useImageWithFallbacks";
@@ -116,6 +116,8 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
   const { openItem } = useMediaModal();
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [focusWithin, setFocusWithin] = useState(false);
+  const reduceMotion = useReducedMotion();
 
   const count = slides.length;
 
@@ -124,11 +126,11 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
   const goNext = useCallback(() => setIndex((current) => (current + 1) % count), [count]);
 
   useEffect(() => {
-    if (count < 2 || paused) return;
+    if (count < 2 || paused || focusWithin || reduceMotion) return;
 
     const timer = setInterval(() => setIndex((current) => (current + 1) % count), ROTATE_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [count, paused]);
+  }, [count, paused, focusWithin, reduceMotion]);
 
   if (count === 0) return null;
 
@@ -136,9 +138,14 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
 
   return (
     <section
+      aria-label="Featured media"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="relative mb-12 min-h-[480px] overflow-hidden rounded-2xl border border-white/10 bg-neutral-950 shadow-[0_24px_80px_rgba(0,0,0,0.55)] sm:min-h-[560px]"
+      onFocus={() => setFocusWithin(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocusWithin(false);
+      }}
+      className="relative -mx-4 mb-8 isolate overflow-hidden bg-black sm:-mx-10 sm:mb-12"
     >
       <AnimatePresence mode="wait">
         <motion.div
@@ -146,7 +153,7 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.6 }}
+          transition={{ duration: reduceMotion ? 0 : 0.6 }}
           className="absolute inset-0"
         >
           {/* Keyed by item so the artwork hook's fallback progress resets per slide. */}
@@ -154,8 +161,8 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
         </motion.div>
       </AnimatePresence>
 
-      <div className="absolute inset-0 bg-gradient-to-r from-black via-black/75 to-black/10" />
-      <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/20" />
+      <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(to_top,#000_0%,rgba(0,0,0,.82)_23%,transparent_72%,rgba(0,0,0,.3)_100%)]" />
+      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/30 to-transparent hud:opacity-25" />
 
       {count > 1 && (
         <>
@@ -169,8 +176,7 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
               top-6
               z-10
               flex
-              h-9
-              w-9
+              size-11
               items-center
               justify-center
               rounded-full
@@ -201,8 +207,7 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
               top-6
               z-10
               flex
-              h-9
-              w-9
+              size-11
               items-center
               justify-center
               rounded-full
@@ -225,8 +230,20 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
         </>
       )}
 
-      <div className="relative flex min-h-[480px] max-w-2xl flex-col justify-end px-4 pt-10 pb-14 sm:min-h-[560px] sm:px-12 sm:py-14">
-        <div className="mb-6 flex flex-wrap items-center gap-3">
+      <div className="relative flex min-h-[min(72svh,44rem)] max-w-3xl flex-col justify-end px-4 pt-36 pb-16 sm:px-12 sm:pt-40 sm:pb-20 hud:min-h-[clamp(24rem,68svh,39rem)] hud:px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))]">
+        <h1 className="max-w-2xl text-balance text-[clamp(2rem,6vw,4.75rem)] leading-[1.04] font-semibold tracking-tight text-white drop-shadow-lg">
+          {item.title}
+        </h1>
+
+        <MetadataStrip item={item} />
+
+        {item.overview && (
+          <p className="mt-4 line-clamp-2 max-w-xl text-sm leading-relaxed text-white/80 sm:line-clamp-3 sm:text-base">
+            {item.overview}
+          </p>
+        )}
+
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => router.push(`/watch/${item.id}?from=/home`)}
@@ -277,21 +294,10 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
           </span>
         </div>
 
-        <h1 className="max-w-xl text-3xl font-semibold tracking-tight text-white drop-shadow-lg sm:text-6xl">
-          {item.title}
-        </h1>
-
-        <MetadataStrip item={item} />
-
-        {item.overview && (
-          <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/70 sm:text-base">
-            {item.overview}
-          </p>
-        )}
       </div>
 
       {count > 1 && (
-        <div className="absolute bottom-6 right-6 flex gap-2 sm:bottom-10 sm:right-12">
+        <div className="absolute inset-x-0 bottom-2 flex justify-center sm:inset-x-auto sm:right-10 sm:bottom-6">
           {slides.map((slide, slideIndex) => (
             <button
               key={slide.item.id}
@@ -299,13 +305,10 @@ export default function FeaturedMediaHero({ slides }: { slides: HeroSlide[] }) {
               onClick={() => goTo(slideIndex)}
               aria-label={`Show ${slide.item.title}`}
               aria-current={slideIndex === index}
-              className={`
-                h-1.5
-                rounded-full
-                transition-all
-                ${slideIndex === index ? "w-8 bg-[#D4AF37]" : "w-4 bg-white/30 hover:bg-white/60"}
-              `}
-            />
+              className="group flex h-11 w-8 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
+            >
+              <span aria-hidden="true" className={`h-1 rounded-full transition-all ${slideIndex === index ? "w-6 bg-[#D4AF37]" : "w-3 bg-white/40 group-hover:bg-white/70"}`} />
+            </button>
           ))}
         </div>
       )}

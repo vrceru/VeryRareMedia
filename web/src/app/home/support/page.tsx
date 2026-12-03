@@ -71,12 +71,12 @@ const ACCOUNT_FAQ: FaqEntry[] = [
 
 const TOGETHER_FAQ: FaqEntry[] = [
   {
-    question: "How does Watch Together work?",
+    question: "How do video sessions work?",
     answer:
       "Start a room from a movie or show, share the room code, and everyone who joins stays in sync — play, pause, and seek apply to the whole room.",
   },
   {
-    question: "How does Listen Together work?",
+    question: "How do music sessions work?",
     answer: "Same idea, for music — start or join a room and everyone hears the same track at the same position.",
   },
 ];
@@ -106,7 +106,7 @@ export default async function SupportPage() {
         </section>
 
         <section>
-          <h2 className="mb-4 text-lg font-semibold text-white">Watch Together &amp; Listen Together</h2>
+          <h2 className="mb-4 text-lg font-semibold text-white">Sessions</h2>
           <FaqAccordion entries={TOGETHER_FAQ} />
         </section>
       </div>

@@ -52,8 +52,8 @@ export default function ListenPartyPanel({
     return (
       <button
         onClick={() => setCollapsed(false)}
-        aria-label="Show Listen Together"
-        title="Show Listen Together"
+        aria-label="Show music session"
+        title="Show music session"
         className="
           flex
           w-10
@@ -74,7 +74,7 @@ export default function ListenPartyPanel({
         <span
           className={`h-1.5 w-1.5 rounded-full ${connectionStatus === "connected" ? "bg-[#D4AF37]" : "bg-white/40"}`}
         />
-        <span className="text-xs [writing-mode:vertical-rl]">Listen Together</span>
+        <span className="text-xs [writing-mode:vertical-rl]">Music Session</span>
       </button>
     );
   }
@@ -83,7 +83,7 @@ export default function ListenPartyPanel({
     <div className="flex h-full w-80 shrink-0 flex-col rounded-2xl border border-white/10 bg-black/40 backdrop-blur-2xl">
       <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-4">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-white">Listen Together</p>
+          <p className="text-sm font-semibold text-white">Music Session</p>
           <p className="flex items-center gap-1.5 text-xs text-white/50">
             <span
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${connectionStatus === "connected" ? "bg-[#D4AF37]" : "bg-white/40"}`}
@@ -126,8 +126,8 @@ export default function ListenPartyPanel({
 
           <button
             onClick={() => setCollapsed(true)}
-            aria-label="Hide Listen Together"
-            title="Hide Listen Together"
+            aria-label="Hide music session"
+            title="Hide music session"
             className="
               flex
               h-8
@@ -151,7 +151,7 @@ export default function ListenPartyPanel({
       </div>
 
       <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
-        <span className="text-xs text-white/40">Party code</span>
+        <span className="text-xs text-white/40">Room code</span>
         {/* Selectable text — works as a manual copy fallback even when the
             Clipboard API above is unavailable (e.g. plain http:// on a LAN). */}
         <span className="select-all rounded-md border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-sm tracking-[0.2em] text-[#D4AF37]">

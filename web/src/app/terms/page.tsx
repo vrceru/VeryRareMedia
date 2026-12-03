@@ -32,9 +32,9 @@ export default function TermsPage() {
       </section>
 
       <section>
-        <h2 className="mb-3 text-lg font-semibold text-white">Watch Together &amp; Listen Together</h2>
+        <h2 className="mb-3 text-lg font-semibold text-white">Sessions</h2>
         <p>
-          Anyone with a room code can join a Watch Together or Listen Together session. Keep codes
+          Anyone with a room code can join a video or music session. Keep codes
           within the Society — they&apos;re not meant to be shared publicly. Chat within these rooms should
           stay respectful; abusive behavior can result in losing access.
         </p>

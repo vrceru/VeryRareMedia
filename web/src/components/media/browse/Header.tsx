@@ -331,7 +331,7 @@ export default function Header({
       });
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error ?? "Failed to create watch party");
+        throw new Error(body?.error ?? "Could not start the video session");
       }
 
       const { roomCode } = (await response.json()) as { roomCode: string };
@@ -348,7 +348,7 @@ export default function Header({
       closePartyMenu();
       router.push(`/watch/${targetId}?party=${roomCode}`);
     } catch (error) {
-      setPartyError(error instanceof Error ? error.message : "Failed to create watch party");
+      setPartyError(error instanceof Error ? error.message : "Could not start the video session");
       setStartingPartyId(null);
     }
   }
@@ -791,12 +791,12 @@ export default function Header({
       </div>
 
 
-      {/* Watch Together */}
+      {/* Video Sessions */}
       <div ref={partyBoxRef} className="relative col-start-3 row-start-1 shrink-0">
         <button
           onClick={() => setPartyMenuOpen((open) => !open)}
-          aria-label="Watch Together"
-          title="Watch Together"
+          aria-label="Video Sessions"
+          title="Video Sessions"
           aria-expanded={partyMenuOpen}
           className="
             flex
@@ -842,8 +842,8 @@ export default function Header({
             `}
           >
             <div className="mb-2 hidden items-center justify-between hud:flex">
-              <h2 className="font-semibold">Watch Together</h2>
-              <button type="button" className="size-11 rounded-full text-xl hover:bg-white/10" aria-label="Close Watch Together" onClick={() => setPartyMenuOpen(false)}>×</button>
+              <h2 className="font-semibold">Video Sessions</h2>
+              <button type="button" className="size-11 rounded-full text-xl hover:bg-white/10" aria-label="Close Video Sessions" onClick={() => setPartyMenuOpen(false)}>×</button>
             </div>
             <div className="mb-3 flex rounded-full border border-white/10 bg-white/5 p-1">
               <button
@@ -992,7 +992,7 @@ export default function Header({
                     setPartyCode(event.target.value);
                     setPartyError(null);
                   }}
-                  placeholder="Or enter a party code"
+                  placeholder="Or enter a room code"
                   maxLength={6}
                   autoCapitalize="characters"
                   className="
