@@ -11,6 +11,8 @@ import RecentTrackCard from "@/components/music/RecentTrackCard";
 import LinkTile from "@/components/music/LinkTile";
 import ComingSoonTile from "@/components/music/ComingSoonTile";
 import MobileMusicHome from "@/components/music/MobileMusicHome";
+import HottestPlaylist from "@/components/music/HottestPlaylist";
+import { useHottestPlaylist } from "@/lib/hooks/useHottestPlaylist";
 import { useMusicResource } from "@/lib/hooks/useMusicResource";
 import { distinctArtistNames } from "@/lib/musicBrowse";
 import { useFollowedArtists } from "@/components/music/useFollowedArtists";
@@ -23,6 +25,7 @@ interface RealGenre {
 
 export default function MusicHomePage() {
   const { artists: followedArtists } = useFollowedArtists();
+  const hottest = useHottestPlaylist();
 
   const added = useMusicResource<{ albums: RealAlbum[] }>("/api/jellyfin/music/albums");
   const releases = useMusicResource<{ albums: RealAlbum[] }>("/api/jellyfin/music/albums?sort=new");
@@ -65,6 +68,7 @@ export default function MusicHomePage() {
         followedArtists={followedArtists}
         libraryArtists={distinctArtistNames(artists)}
         genres={genres}
+        featuredPlaylist={<HottestPlaylist {...hottest} />}
         releases={newReleases.length ? newReleases : recentlyAdded}
         releaseSort={newReleases.length ? "new" : "added"}
         loading={[added.status, releases.status, history.status].includes("loading")}
@@ -152,6 +156,8 @@ export default function MusicHomePage() {
           </div>
         </section>
       )}
+
+      <div className="mb-12"><HottestPlaylist {...hottest} /></div>
 
       <section className="mb-12">
         <h2 className="mb-4 text-2xl font-semibold tracking-tight">Coming Soon</h2>

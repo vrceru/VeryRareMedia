@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import { useListenParty } from "@/lib/hooks/useListenParty";
 import MusicLibraryRail from "@/components/music/MusicLibraryRail";
@@ -15,6 +15,7 @@ interface MusicShellProps {
 
 export default function MusicShell({ children, currentUserId }: MusicShellProps) {
   const { audioRef, queue, queueIndex, play, pausePlayback, seekTo, syncQueue, setSpectrumRoom } = useMusicPlayer();
+  const router = useRouter();
   const roomCode = useSearchParams().get("party");
 
   const listenParty = useListenParty({
@@ -34,15 +35,15 @@ export default function MusicShell({ children, currentUserId }: MusicShellProps)
   }, [currentUserId, hostId, roomCode, setSpectrumRoom, spectrum]);
 
   return (
-    <div className="flex items-start gap-6">
+    <div className="flex items-start gap-6 hud:flex-col">
       <div className="sticky top-32 hidden h-[calc(100vh-9rem)] shrink-0 md:block hud:hidden">
         <MusicLibraryRail />
       </div>
 
-      <div className="min-w-0 flex-1 space-y-10">{children}</div>
+      <div className="min-w-0 flex-1 space-y-10 hud:w-full">{children}</div>
 
       {listenParty.isActive ? (
-        <div className="sticky top-32 hidden h-[calc(100vh-9rem)] shrink-0 lg:block">
+        <div className="sticky top-32 hidden h-[calc(100vh-9rem)] shrink-0 lg:block hud:static hud:order-first hud:block hud:h-auto hud:w-full">
           <ListenPartyPanel
             roomCode={roomCode ?? ""}
             connectionStatus={listenParty.connectionStatus}
@@ -50,6 +51,8 @@ export default function MusicShell({ children, currentUserId }: MusicShellProps)
             chatLog={listenParty.chatLog}
             onSendChat={listenParty.sendChat}
             currentUserId={currentUserId}
+            hostId={hostId}
+            onLeave={() => router.replace("/home/music")}
           />
         </div>
       ) : (

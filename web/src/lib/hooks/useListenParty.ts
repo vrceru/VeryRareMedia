@@ -127,10 +127,13 @@ export function useListenParty({
     // rejects a subscriber who isn't a participant yet (see watch-party's
     // identical fix for the same race).
     fetch(`/api/listen-party/${roomCode}/join`, { method: "POST" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: { room: ListenPartyRoomSnapshot } | null) => {
+      .then((response) => {
+        if (!response.ok) throw new Error("Could not join session");
+        return response.json();
+      })
+      .then((data: { room: ListenPartyRoomSnapshot }) => {
         if (cancelled) return;
-        if (data) applySnapshot(data.room);
+        applySnapshot(data.room);
 
         source = new EventSource(`/api/listen-party/${roomCode}/events`);
 

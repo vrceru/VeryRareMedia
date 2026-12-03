@@ -16,6 +16,7 @@ export async function GET(request: NextRequest) {
     const { items, totalCount } = await getItems(session.jellyfinUserId, session.jellyfinAccessToken, {
       includeItemTypes: "Playlist",
       ...page,
+      searchTerm: request.nextUrl.searchParams.get("search")?.trim().slice(0, 100),
       sortBy: request.nextUrl.searchParams.get("sort") === "alpha" ? "SortName" : "DateCreated",
       sortOrder: request.nextUrl.searchParams.get("sort") === "alpha" ? page.sortOrder : "Descending",
     });
