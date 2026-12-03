@@ -43,6 +43,10 @@
 .clearance { height: var(--vrm-sheet-bottom); }
 .withMini { height: calc(var(--vrm-sheet-bottom) + var(--vrm-mini-height) + var(--vrm-hud-gap)); }
 
+@media (width < 375px) {
+  .shell { --vrm-mini-height: 6.625rem; }
+}
+
 @media (width >= 40rem) and (orientation: landscape) and (pointer: coarse) and (height <= 32rem) and (width <= 64rem) {
   .shell { --vrm-dock-height: 3.25rem; --vrm-mini-height: 3.5rem; }
 }

@@ -94,6 +94,7 @@ export default function NowPlayingBar() {
   const {
     isExpanded,
     currentTrack,
+    upNext,
     isPlaying,
     shuffle,
     repeatMode,
@@ -191,7 +192,7 @@ export default function NowPlayingBar() {
   const phoneBar = !isExpanded && (
     <section
       aria-label="Mini-player"
-      className={`${hud.mini} ${hud.glass} z-[55] hidden grid-cols-[3rem_minmax(0,1fr)_2.75rem_3rem] items-center gap-1 overflow-hidden rounded-[1.35rem] px-2 py-1.5 hud:grid`}
+      className={`${hud.mini} ${hud.glass} z-[55] hidden grid-cols-[2.75rem_minmax(0,1fr)_2.75rem_auto] items-center gap-1 overflow-hidden rounded-[1.35rem] px-2 py-1.5 max-[375px]:grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] hud:grid`}
     >
       <button
         type="button"
@@ -201,7 +202,7 @@ export default function NowPlayingBar() {
         }}
         aria-label="Open lyrics from album artwork"
         title="Open lyrics"
-        className="relative size-12 rounded-lg focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
+        className="relative size-11 rounded-lg focus-visible:outline-2 focus-visible:outline-[#D4AF37]"
       >
         <TrackArt albumId={currentTrack.albumId} title={mobileTrack.title} className="size-full text-xs" />
         <span aria-hidden className="absolute right-0 bottom-0 grid size-5 place-items-center rounded-tl-md bg-black/90 text-[#D4AF37]">
@@ -215,9 +216,17 @@ export default function NowPlayingBar() {
         </span>
       </button>
       <CurrentTrackLikeButton />
-      <button type="button" onClick={togglePlayPause} aria-label={isPlaying ? "Pause" : "Play"} className="grid size-12 place-items-center rounded-full bg-white text-black focus-visible:outline-2 focus-visible:outline-[#D4AF37]">
-        {isPlaying ? <PauseIcon className="size-5" /> : <PlayIcon className="ml-0.5 size-5" />}
-      </button>
+      <div role="group" aria-label="Playback controls" className="flex items-center justify-center max-[375px]:col-span-3">
+        <button type="button" onClick={skipPrev} aria-label="Previous track" className="grid size-11 place-items-center rounded-full text-white/85 focus-visible:outline-2 focus-visible:outline-[#D4AF37]">
+          <SkipPreviousIcon className="size-5" />
+        </button>
+        <button type="button" onClick={togglePlayPause} aria-label={isPlaying ? "Pause" : "Play"} className="grid size-11 place-items-center rounded-full bg-white text-black focus-visible:outline-2 focus-visible:outline-[#D4AF37]">
+          {isPlaying ? <PauseIcon className="size-5" /> : <PlayIcon className="ml-0.5 size-5" />}
+        </button>
+        <button type="button" onClick={skipNext} disabled={upNext.length === 0 && repeatMode !== "all"} aria-label="Next track" className="grid size-11 place-items-center rounded-full text-white/85 focus-visible:outline-2 focus-visible:outline-[#D4AF37] disabled:opacity-35">
+          <SkipNextIcon className="size-5" />
+        </button>
+      </div>
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0">
         <ProgressBar progress={progressPercent} className="h-0.5 rounded-none" />
       </div>

@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import MediaIcon from "@/components/branding/MediaIcon";
 import SearchIcon from "@/components/ui/SearchIcon";
 import HomeIcon from "@/components/ui/HomeIcon";
 import { cardGradientFor, initialsFor } from "@/lib/backdrop";
+import { browseBackTarget } from "@/lib/browseNavigation";
 import { useImageWithFallbacks } from "@/lib/hooks/useImageWithFallbacks";
 import { useMediaModal } from "@/components/media/browse/MediaModalContext";
 import { resolvePlaybackTarget } from "@/lib/watchParty/resolvePlaybackTarget";
@@ -15,6 +16,19 @@ import type { RealAlbum, RealArtist } from "@/lib/jellyfin/musicMappers";
 import type { WatchPartyRoomSummary } from "@/lib/watchParty/types";
 
 const ACTIVE_ROOMS_POLL_MS = 5000;
+
+type BrowserNavigation = {
+  currentEntry: { index: number } | null;
+  entries: () => { url: string | null }[];
+};
+
+function BackChevron({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+      <path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 interface SearchResults {
   items: MediaItem[];
@@ -130,11 +144,13 @@ export default function Header({
   setPartyMenuOpen,
 }: HeaderProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const { openItem } = useMediaModal();
   const [results, setResults] = useState<SearchResults>(EMPTY_RESULTS);
   const [searching, setSearching] = useState(false);
   const [resultsOpen, setResultsOpen] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  const mobileBackRef = useRef<HTMLButtonElement>(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [partyMode, setPartyMode] = useState<"start" | "join">("start");
@@ -148,6 +164,26 @@ export default function Header({
   const [activeRooms, setActiveRooms] = useState<WatchPartyRoomSummary[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const partyBoxRef = useRef<HTMLDivElement>(null);
+
+  function goBack() {
+    if (partyMenuOpen) {
+      setPartyMenuOpen(false);
+      return;
+    }
+    if (mobileSearchOpen) {
+      setMobileSearchOpen(false);
+      setResultsOpen(false);
+      return;
+    }
+
+    const navigation = (window as Window & { navigation?: BrowserNavigation }).navigation;
+    const index = navigation?.currentEntry?.index ?? 0;
+    const previous = index > 0 ? navigation?.entries()[index - 1]?.url : undefined;
+    const current = new URL(window.location.href);
+    const target = browseBackTarget(current, previous);
+    if (target === null) router.back();
+    else if (target !== current.pathname || current.search || current.hash) router.replace(target);
+  }
 
   useEffect(() => {
     if (mobileSearchOpen) searchInputRef.current?.focus();
@@ -196,7 +232,7 @@ export default function Header({
 
   useEffect(() => {
     function handlePointerDown(event: MouseEvent) {
-      if (!partyBoxRef.current?.contains(event.target as Node)) {
+      if (!partyBoxRef.current?.contains(event.target as Node) && !mobileBackRef.current?.contains(event.target as Node)) {
         setPartyMenuOpen(false);
       }
     }
@@ -436,6 +472,13 @@ export default function Header({
         <MediaIcon />
       </div>
 
+      {(pathname !== "/home" || mobileSearchOpen || partyMenuOpen) && (
+        <button ref={mobileBackRef} type="button" onClick={goBack} aria-label="Go back" title="Go back"
+          className="absolute bottom-1 left-[max(0.5rem,env(safe-area-inset-left))] hidden size-11 items-center justify-center rounded-full bg-black/20 text-white backdrop-blur-md focus-visible:outline-white hud:flex">
+          <BackChevron className="size-5" />
+        </button>
+      )}
+
       <button
         type="button"
         aria-label={mobileSearchOpen ? "Close search" : "Search"}
@@ -461,7 +504,7 @@ export default function Header({
         <div className="hidden shrink-0 items-center gap-1.5 sm:flex hud:hidden">
           <button
             type="button"
-            onClick={() => router.back()}
+            onClick={goBack}
             aria-label="Go back"
             title="Go back"
             className="
@@ -481,9 +524,7 @@ export default function Header({
               hover:text-white
             "
           >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
-              <path d="M15 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <BackChevron className="size-4" />
           </button>
 
           <button

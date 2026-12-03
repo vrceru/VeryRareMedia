@@ -250,9 +250,9 @@ export default function NowPlayingView() {
 
           <div className="relative grid shrink-0 grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center px-6 py-5 sm:px-10 hud:py-0 hud:pt-[env(safe-area-inset-top)] hud:pr-[max(0.75rem,env(safe-area-inset-right))] hud:pl-[max(0.75rem,env(safe-area-inset-left))]">
             <button
-              onClick={collapsePlayer}
-              aria-label="Collapse player"
-              title="Collapse player"
+              onClick={() => nowPlayingPanel ? setNowPlayingPanel(null) : collapsePlayer()}
+              aria-label={nowPlayingPanel ? "Back to Now Playing" : "Collapse player"}
+              title={nowPlayingPanel ? "Back to Now Playing" : "Collapse player"}
               className="
                 flex
                 h-11
@@ -266,7 +266,7 @@ export default function NowPlayingView() {
                 hover:text-white
               "
             >
-              <ChevronDownIcon className="h-6 w-6" />
+              <ChevronDownIcon className={`size-6 ${nowPlayingPanel ? "rotate-90" : ""}`} />
             </button>
 
             <span className="min-w-0 truncate text-center text-xs font-medium uppercase tracking-wide text-white/60">
