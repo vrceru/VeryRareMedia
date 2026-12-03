@@ -192,7 +192,7 @@ export default function NowPlayingView() {
     </div>
   );
   const volumeControls = (
-    <div className="flex min-h-11 w-full items-center gap-2">
+    <div className="mx-auto flex min-h-11 w-full max-w-[330px] items-center gap-2">
       <button type="button" onClick={toggleMute} aria-label={isMuted ? "Unmute" : "Mute"} className="grid size-11 shrink-0 place-items-center rounded-full text-white/80 focus-visible:outline-2">
         <VolumeIcon className="size-5" muted={isMuted || volume === 0} />
       </button>
@@ -212,7 +212,7 @@ export default function NowPlayingView() {
     <div className="shrink-0 space-y-1 border-t border-white/15 bg-black/10 px-4 pt-2 pb-2 sm:hidden">
       <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(currentTime, duration || 1)} disabled={duration <= 0} aria-label="Seek in track" aria-valuetext={formatTimecode(currentTime)} onChange={(event) => seekTo(event.currentTarget.valueAsNumber)} className="block h-6 w-full accent-[#F3C969]" />
       {timeLabels}
-      <div className="mx-auto flex max-w-[330px] items-center justify-between gap-0 [&>button:not(:nth-child(3))]:grid [&>button:not(:nth-child(3))]:size-11 [&>button:not(:nth-child(3))]:place-items-center">
+      <div className="mx-auto grid max-w-[330px] grid-cols-5 place-items-center [&>button:not(:nth-child(3))]:grid [&>button:not(:nth-child(3))]:size-11 [&>button:not(:nth-child(3))]:place-items-center">
         {transportControls}
       </div>
       {volumeControls}
@@ -305,7 +305,7 @@ export default function NowPlayingView() {
                 <div className="mt-1">{timeLabels}</div>
               </div>
 
-              <div className={`flex items-center gap-7 max-sm:col-start-1 max-sm:row-start-4 max-sm:w-full max-sm:max-w-[340px] max-sm:justify-between max-sm:gap-0 max-sm:[&>button:not(:nth-child(3))]:grid max-sm:[&>button:not(:nth-child(3))]:size-11 max-sm:[&>button:not(:nth-child(3))]:place-items-center ${hasMobileDock ? "max-sm:hidden" : ""}`}>
+              <div className={`flex items-center justify-center gap-7 max-sm:col-start-1 max-sm:row-start-4 max-sm:grid max-sm:w-full max-sm:max-w-[330px] max-sm:grid-cols-5 max-sm:place-items-center max-sm:gap-0 max-sm:[&>button:not(:nth-child(3))]:grid max-sm:[&>button:not(:nth-child(3))]:size-11 max-sm:[&>button:not(:nth-child(3))]:place-items-center ${hasMobileDock ? "max-sm:hidden" : ""}`}>
                 {transportControls}
               </div>
 

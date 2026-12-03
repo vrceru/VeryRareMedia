@@ -15,7 +15,6 @@ import {
 } from "@/lib/musicQueue";
 
 export type RepeatMode = "off" | "all" | "one";
-export type FlowMode = "off" | "gapless" | "crossfade";
 
 export interface PlayerTrack {
   id: string;
@@ -53,7 +52,8 @@ export function useMusicPlayback(sinkId?: string) {
   const [studioToneStatus, setStudioToneStatus] = useState<"off" | "ready" | "unavailable">("off");
   const [studioLocalSource, setStudioLocalSource] = useState(false);
   const studioProcessor = useRef<StudioProcessor | null>(null);
-  const [flowMode, setFlowMode] = useState<FlowMode>("off");
+  const [flowEnabled, setFlowEnabled] = useState(false);
+  const [flowUsesWebAudio, setFlowUsesWebAudio] = useState(false);
   const [flowSupported, setFlowSupported] = useState(true);
   const [flowSeconds, setFlowSeconds] = useState(3);
   const [flowStrength, setFlowStrength] = useState(100);
@@ -76,7 +76,7 @@ export function useMusicPlayback(sinkId?: string) {
   }
 
   async function setStudioOutput(id: string) {
-    if (studioToneStatus === "ready") await studioProcessor.current?.setOutput(id);
+    if (studioToneStatus === "ready" || flowUsesWebAudio) await studioProcessor.current?.setOutput(id);
   }
 
   useEffect(() => () => {
@@ -94,17 +94,33 @@ export function useMusicPlayback(sinkId?: string) {
     if (value > 0) setIsMuted(false);
   }
 
-  function selectFlowMode(mode: FlowMode) {
-    if (mode === flowMode) return;
-    if (mode === "crossfade") {
-      const probe = new Audio();
-      probe.volume = 0.5;
-      const supported = probe.volume === 0.5;
-      setFlowSupported(supported);
-      if (!supported) return;
+  function setPlaybackLevel(audio: HTMLAudioElement, level: number, muted: boolean) {
+    if (!studioProcessor.current?.setLevel(audio, level, muted)) setDeckLevel(audio, level, muted);
+  }
+
+  async function toggleFlow() {
+    if (flowEnabled) {
+      resetCrossfadeDeck(crossfadeDeck.current);
+      setFlowEnabled(false);
+      return;
     }
-    resetCrossfadeDeck(crossfadeDeck.current);
-    setFlowMode(mode);
+    const probe = new Audio();
+    probe.volume = 0.5;
+    if (probe.volume === 0.5) {
+      setFlowUsesWebAudio(false);
+      setFlowEnabled(true);
+      return;
+    }
+    try {
+      studioProcessor.current ??= new StudioProcessor(new AudioContext());
+      const processor = studioProcessor.current;
+      await Promise.all([processor.resume(), processor.setOutput(sinkId ?? "")]);
+      if (studioProcessor.current !== processor) return;
+      setFlowUsesWebAudio(true);
+      setFlowEnabled(true);
+    } catch {
+      setFlowSupported(false);
+    }
   }
 
   const { tracks, order, index: queueIndex, selection, shuffle } = state;
@@ -112,9 +128,9 @@ export function useMusicPlayback(sinkId?: string) {
   const currentTrack = queue[queueIndex] ?? null;
   const upNext = order.slice(queueIndex + 1).map((entry) => ({ entry, track: tracks[entry] }));
   const nextIndex = queueIndex + 1 < queue.length ? queueIndex + 1 : repeatMode === "all" ? 0 : -1;
-  const canPrepareTransition = flowMode !== "off" && repeatMode !== "one" && !!currentTrack;
-  const canCrossfade = canPrepareTransition && flowMode === "crossfade" && flowStrength > 0;
-  const crossfadeDeck = useCrossfadeDeck(canPrepareTransition ? queue[nextIndex]?.id : undefined, order[nextIndex], selection, sinkId);
+  const canPrepareNext = repeatMode !== "one" && !!currentTrack;
+  const canCrossfade = canPrepareNext && flowEnabled && flowStrength > 0;
+  const crossfadeDeck = useCrossfadeDeck(canPrepareNext ? queue[nextIndex]?.id : undefined, order[nextIndex], selection, sinkId);
   const playbackRate = studioEnabled ? studioRate : 1;
   const shouldPreservePitch = !studioEnabled || preservePitch;
   const studioUsesTone = studioEnabled && studioToneStatus === "ready" && (studioBass > 0 || studioWidth > 0 || studioGains.some(Boolean));
@@ -127,7 +143,8 @@ export function useMusicPlayback(sinkId?: string) {
     const deck = crossfadeDeck.current;
     const processor = studioProcessor.current;
     processor?.retain(audio, deck?.audio);
-    if (processor && studioUsesTone) {
+    const inRoom = new URLSearchParams(window.location.search).has("party");
+    if (processor && (studioUsesTone || (canCrossfade && flowUsesWebAudio && !inRoom))) {
       for (const element of [audio, deck?.audio]) {
         if (element && (!element.remote || element.remote.state === "disconnected") &&
             isStudioStream(element.currentSrc || element.src, window.location.origin)) {
@@ -139,14 +156,15 @@ export function useMusicPlayback(sinkId?: string) {
         }
       }
     }
-    const useOverlap = canCrossfade && sourceAttached.current && deck &&
-      !new URLSearchParams(window.location.search).has("party");
+    const useOverlap = canCrossfade && sourceAttached.current && deck && !inRoom &&
+      (!flowUsesWebAudio || (processor?.has(audio) && processor.has(deck.audio)));
     if (!useOverlap) resetCrossfadeDeck(deck);
     const gain = useOverlap ? mixCrossfadeDeck(deck, audio, {
       seconds: flowSeconds, rate: playbackRate, strength: flowStrength / 100,
       volume: volume / 100, muted: isMuted, preservePitch: shouldPreservePitch,
+      setLevel: setPlaybackLevel,
     }) : 1;
-    setDeckLevel(audio, (volume / 100) * gain, isMuted);
+    setPlaybackLevel(audio, (volume / 100) * gain, isMuted);
   });
 
   useEffect(() => {
@@ -164,7 +182,7 @@ export function useMusicPlayback(sinkId?: string) {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [volume, isMuted, playbackRate, shouldPreservePitch, canCrossfade, flowSeconds, flowStrength, isPlaying, selection, sinkId, studioUsesTone, audioElementVersion]);
+  }, [volume, isMuted, playbackRate, shouldPreservePitch, canCrossfade, flowUsesWebAudio, flowSeconds, flowStrength, isPlaying, selection, sinkId, studioUsesTone, audioElementVersion]);
 
   const [displayedSelection, setDisplayedSelection] = useState(selection);
   if (displayedSelection !== selection) {
@@ -288,12 +306,13 @@ export function useMusicPlayback(sinkId?: string) {
       const next = queue[nextIndex];
       const outgoing = audioRef.current;
       const entry = order[nextIndex];
-      const deck = canPrepareTransition && next && outgoing &&
+      const deck = canPrepareNext && next && outgoing &&
         (!outgoing.remote || outgoing.remote.state === "disconnected") &&
         !new URLSearchParams(window.location.search).has("party")
         ? (canCrossfade ? claimCrossfadeDeck(crossfadeDeck.current, entry, next.id) : null) ??
           startPreparedTrack(crossfadeDeck.current, outgoing, entry, next.id, {
             rate: playbackRate, volume: volume / 100, muted: isMuted, preservePitch: shouldPreservePitch,
+            setLevel: setPlaybackLevel,
           })
         : null;
       if (deck) {
@@ -302,7 +321,7 @@ export function useMusicPlayback(sinkId?: string) {
         crossfadeDeck.current = null;
         promotedDeck.current = deck;
         audioRef.current = deck.audio;
-        setDeckLevel(deck.audio, volume / 100, isMuted);
+        setPlaybackLevel(deck.audio, volume / 100, isMuted);
         setAudioElementVersion((version) => version + 1);
       }
       selectIndex(nextIndex);
@@ -549,9 +568,9 @@ export function useMusicPlayback(sinkId?: string) {
     studioToneStatus,
     studioLocalSource,
     setStudioOutput,
-    flowMode,
+    flowEnabled,
     flowSupported,
-    selectFlowMode,
+    toggleFlow,
     flowSeconds,
     setFlowSeconds,
     flowStrength,

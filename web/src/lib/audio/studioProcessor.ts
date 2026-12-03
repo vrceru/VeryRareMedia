@@ -9,7 +9,7 @@ export interface StudioTone {
 }
 
 export class StudioProcessor {
-  private readonly inputs = new Map<HTMLAudioElement, MediaElementAudioSourceNode>();
+  private readonly inputs = new Map<HTMLAudioElement, { source: MediaElementAudioSourceNode; level: GainNode }>();
   private readonly input: GainNode;
   private readonly dry: GainNode;
   private readonly wet: GainNode;
@@ -74,14 +74,26 @@ export class StudioProcessor {
   attach(audio: HTMLAudioElement) {
     if (this.has(audio) || this.context.state !== "running") return;
     const source = this.context.createMediaElementSource(audio);
-    source.connect(this.input);
-    this.inputs.set(audio, source);
+    const level = this.context.createGain();
+    level.gain.value = audio.muted ? 0 : audio.volume;
+    source.connect(level).connect(this.input);
+    this.inputs.set(audio, { source, level });
+  }
+
+  setLevel(audio: HTMLAudioElement, level: number, muted: boolean): boolean {
+    const input = this.inputs.get(audio);
+    if (!input) return false;
+    input.level.gain.value = muted ? 0 : level;
+    if (audio.volume !== 1) audio.volume = 1;
+    if (audio.muted) audio.muted = false;
+    return true;
   }
 
   retain(active: HTMLAudioElement | null, upcoming?: HTMLAudioElement) {
-    for (const [audio, source] of this.inputs) {
+    for (const [audio, { source, level }] of this.inputs) {
       if (audio === active || audio === upcoming) continue;
       source.disconnect();
+      level.disconnect();
       this.inputs.delete(audio);
     }
   }

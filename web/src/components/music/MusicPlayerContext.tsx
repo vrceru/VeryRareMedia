@@ -22,7 +22,7 @@ type AudioControls = Pick<ReturnType<typeof useMusicPlayback>,
   | "preservePitch" | "setPreservePitch"
   | "studioGains" | "setStudioGains" | "studioBass" | "setStudioBass"
   | "studioWidth" | "setStudioWidth" | "studioToneStatus" | "studioLocalSource"
-  | "flowMode" | "flowSupported" | "selectFlowMode" | "flowSeconds" | "setFlowSeconds"
+  | "flowEnabled" | "flowSupported" | "toggleFlow" | "flowSeconds" | "setFlowSeconds"
   | "flowStrength" | "setFlowStrength"
 >;
 

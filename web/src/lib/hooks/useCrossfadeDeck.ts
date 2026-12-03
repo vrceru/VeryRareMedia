@@ -14,13 +14,17 @@ export interface CrossfadeDeck {
   promoted: boolean;
   attempt: number;
   window: number;
+  overlapFailed?: boolean;
   dispose: () => void;
   onFatal?: () => void;
   start?: Promise<boolean>;
 }
 
-type MixSettings = { seconds: number; rate: number; strength: number; volume: number; muted: boolean; preservePitch: boolean };
-type PlaybackSettings = Pick<MixSettings, "rate" | "volume" | "muted" | "preservePitch">;
+type PlaybackSettings = {
+  rate: number; volume: number; muted: boolean; preservePitch: boolean;
+  setLevel?: (audio: HTMLAudioElement, level: number, muted: boolean) => void;
+};
+type MixSettings = PlaybackSettings & { seconds: number; strength: number };
 
 export function setDeckLevel(audio: HTMLAudioElement, level: number, muted: boolean) {
   if (audio.volume !== level) audio.volume = level;
@@ -30,14 +34,17 @@ export function setDeckLevel(audio: HTMLAudioElement, level: number, muted: bool
 export function resetCrossfadeDeck(deck: CrossfadeDeck | null, failed = false) {
   if (!deck || (deck.phase !== "starting" && deck.phase !== "mixing")) return;
   deck.attempt += 1;
-  deck.phase = failed ? "failed" : "ready";
+  deck.phase = "ready";
+  deck.overlapFailed ||= failed;
   deck.audio.pause();
   deck.audio.currentTime = 0;
 }
 
 export function claimCrossfadeDeck(deck: CrossfadeDeck | null, entry: number, trackId: string): CrossfadeDeck | null {
-  if (!deck || deck.promoted || deck.phase !== "mixing" || deck.entry !== entry || deck.trackId !== trackId ||
-      deck.audio.paused || deck.audio.ended || deck.audio.readyState < 3) return null;
+  if (!deck || deck.promoted || deck.entry !== entry || deck.trackId !== trackId ||
+      deck.audio.ended || deck.audio.readyState < 3) return null;
+  const pending = deck.phase === "starting" && deck.start;
+  if (!pending && (deck.phase !== "mixing" || deck.audio.paused)) return null;
   deck.promoted = true;
   return deck;
 }
@@ -57,20 +64,21 @@ export function startPreparedTrack(
   incoming.defaultPlaybackRate = settings.rate;
   incoming.playbackRate = settings.rate;
   incoming.preservesPitch = settings.preservePitch;
-  setDeckLevel(incoming, settings.volume, settings.muted);
+  (settings.setLevel ?? setDeckLevel)(incoming, settings.volume, settings.muted);
   deck.promoted = true;
   deck.start = incoming.play().then(() => true, () => false);
   return deck;
 }
 
 export function mixCrossfadeDeck(deck: CrossfadeDeck | null, outgoing: HTMLAudioElement, settings: MixSettings): number {
-  if (!deck || deck.phase === "failed" || deck.phase === "loading") return 1;
+  if (!deck || deck.phase === "failed" || deck.phase === "loading" || deck.overlapFailed) return 1;
   if (outgoing.paused || outgoing.seeking || outgoing.readyState < 3 || (outgoing.remote && outgoing.remote.state !== "disconnected")) {
     resetCrossfadeDeck(deck);
     return 1;
   }
 
   const incoming = deck.audio;
+  const setLevel = settings.setLevel ?? setDeckLevel;
   // Route both decks to the same output. If the browser cannot prepare it,
   // keep the existing deck and let the regular track handoff handle playback.
   if (outgoing.sinkId !== incoming.sinkId) {
@@ -88,17 +96,21 @@ export function mixCrossfadeDeck(deck: CrossfadeDeck | null, outgoing: HTMLAudio
       incoming.defaultPlaybackRate = settings.rate;
       incoming.playbackRate = settings.rate;
       incoming.preservesPitch = settings.preservePitch;
-      setDeckLevel(incoming, 0, settings.muted);
-      void incoming.play().then(() => {
-        if (deck.attempt !== attempt || deck.phase !== "starting") return;
+      setLevel(incoming, 0, settings.muted);
+      deck.start = incoming.play().then(() => {
+        if (deck.promoted) return true;
+        if (deck.attempt !== attempt || deck.phase !== "starting") return false;
         deck.window = Math.min(window, outgoing.duration - outgoing.currentTime);
         if (deck.window <= 0) {
           resetCrossfadeDeck(deck, true);
+          return false;
         } else {
           deck.phase = "mixing";
+          return true;
         }
-      }).catch(() => {
-        if (deck.attempt === attempt) resetCrossfadeDeck(deck, true);
+      }, () => {
+        if (!deck.promoted && deck.attempt === attempt) resetCrossfadeDeck(deck, true);
+        return false;
       });
     }
   }
@@ -111,7 +123,7 @@ export function mixCrossfadeDeck(deck: CrossfadeDeck | null, outgoing: HTMLAudio
   if (incoming.playbackRate !== settings.rate) incoming.playbackRate = settings.rate;
   if (incoming.preservesPitch !== settings.preservePitch) incoming.preservesPitch = settings.preservePitch;
   const gains = crossfadeGains(remaining, deck.window, settings.strength);
-  setDeckLevel(incoming, settings.volume * gains.incoming, settings.muted);
+  setLevel(incoming, settings.volume * gains.incoming, settings.muted);
   return gains.outgoing;
 }
 

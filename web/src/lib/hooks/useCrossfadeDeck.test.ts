@@ -31,8 +31,8 @@ describe("crossfade deck handoff", () => {
     await Promise.resolve();
 
     outgoing.currentTime = 88;
-    expect(mixCrossfadeDeck(deck, audio, settings)).toBe(0.5);
-    expect(incoming.volume).toBe(0.4);
+    expect(mixCrossfadeDeck(deck, audio, settings)).toBeCloseTo(Math.SQRT1_2);
+    expect(incoming.volume).toBeCloseTo(settings.volume * Math.SQRT1_2);
     expect(outgoing.paused).toBe(false);
     expect(incoming.paused).toBe(false);
 
@@ -52,9 +52,39 @@ describe("crossfade deck handoff", () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(deck.phase).toBe("failed");
+    expect(deck.phase).toBe("ready");
     expect(mixCrossfadeDeck(deck, audio, settings)).toBe(1);
     expect(incoming.paused).toBe(true);
+    outgoing.ended = true;
+    expect(await startPreparedTrack(deck, audio, 1, "next", settings)?.start).toBe(true);
+    expect(incoming.play).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands over an overlap that is still starting when the outgoing track ends", async () => {
+    const { incoming, outgoing, audio, deck } = setup();
+    let finish!: () => void;
+    incoming.play.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    outgoing.currentTime = 86;
+    mixCrossfadeDeck(deck, audio, settings);
+    outgoing.ended = true;
+    const promoted = claimCrossfadeDeck(deck, 1, "next");
+    expect(promoted).toBe(deck);
+    finish();
+    expect(await promoted?.start).toBe(true);
+    expect(incoming.play).toHaveBeenCalledOnce();
+  });
+
+  it("can apply the fade using routed gain without changing native volume", async () => {
+    const { incoming, outgoing, audio, deck } = setup();
+    const setLevel = vi.fn();
+    outgoing.currentTime = 86;
+    mixCrossfadeDeck(deck, audio, { ...settings, setLevel });
+    expect(setLevel).toHaveBeenLastCalledWith(incoming, 0, false);
+    await deck.start;
+    outgoing.currentTime = 88;
+    mixCrossfadeDeck(deck, audio, { ...settings, setLevel });
+    expect(setLevel).toHaveBeenLastCalledWith(incoming, expect.closeTo(settings.volume * Math.SQRT1_2), false);
+    expect(incoming.volume).toBe(1);
   });
 
   it("keeps playing normally if the next track is not buffered", () => {

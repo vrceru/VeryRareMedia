@@ -4,7 +4,9 @@ import { crossfadeGains, crossfadeWindow } from "./flow";
 describe("automatic crossfade", () => {
   it("starts with the outgoing track and ends with the incoming track", () => {
     expect(crossfadeGains(4, 4, 1)).toEqual({ outgoing: 1, incoming: 0 });
-    expect(crossfadeGains(2, 4, 1)).toEqual({ outgoing: 0.5, incoming: 0.5 });
+    const { incoming, outgoing } = crossfadeGains(2, 4, 1);
+    expect(incoming).toBeCloseTo(Math.SQRT1_2);
+    expect(outgoing ** 2 + incoming ** 2).toBeCloseTo(1);
     expect(crossfadeGains(0, 4, 1)).toEqual({ outgoing: 0, incoming: 1 });
   });
 

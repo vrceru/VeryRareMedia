@@ -15,7 +15,7 @@ const bandDescriptions = [
   "Deep sub-bass", "Kick and low bass", "Bass warmth", "Lower-mid body", "Midrange fullness",
   "Vocal presence", "Attack and clarity", "Vocal and drum detail", "Treble and cymbals", "High-end air",
 ] as const;
-const selectClass = "min-h-11 w-full rounded-full border border-white/20 bg-neutral-900 px-3 text-sm text-white scheme-dark";
+const selectClass = "min-h-11 w-full rounded-full border border-white/20 bg-neutral-900 px-3 text-center text-sm text-white scheme-dark";
 const helpClass = "text-[11px] leading-relaxed text-white/65";
 
 function labelFrequency(hz: number) {
@@ -30,7 +30,7 @@ function StudioSlider({ label, description, value, valueLabel, onChange, min = 0
   return (
     <div className="min-w-0">
       <label className="block">
-        <span className="flex justify-between gap-1 text-xs font-medium text-white/85">
+        <span className="flex flex-wrap justify-center gap-x-2 gap-y-0.5 text-xs font-medium text-white/85">
           <span>{label}</span><span aria-hidden className="shrink-0 tabular-nums text-white">{valueLabel}</span>
         </span>
         <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={valueLabel}
@@ -76,8 +76,8 @@ export default function StudioPanel() {
   }
 
   return (
-    <section className="space-y-4 text-white">
-      <header className="flex items-start justify-between gap-3">
+    <section className="mx-auto w-full max-w-md space-y-4 text-center text-white">
+      <header className="flex flex-col items-center gap-3">
         <div>
           <h2 className="text-2xl font-bold tracking-tight uppercase">Studio</h2>
           <p className="mt-1 text-xs text-white/70">Equalizer and playback</p>
@@ -139,7 +139,7 @@ export default function StudioPanel() {
         </label>
         <p id={`${id}-tempo`} className={helpClass}>Sets speed and pitch together. Your EQ settings stay in place.</p>
         <StudioSlider label="Playback speed" description="Slows down or speeds up playback. 1× is the original speed." value={player.studioRate} valueLabel={`${player.studioRate.toFixed(2)}×`} min={0.75} max={1.5} step={0.05} onChange={player.setStudioRate} />
-        <label className="flex min-h-10 items-center justify-between text-sm">
+        <label className="flex min-h-10 items-center justify-center gap-3 text-sm">
           Preserve pitch
           <input type="checkbox" checked={player.preservePitch} onChange={(event) => player.setPreservePitch(event.target.checked)} aria-describedby={`${id}-pitch`} className="size-5 accent-[#D4AF37]" />
         </label>
