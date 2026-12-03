@@ -3,35 +3,46 @@
 import { useId } from "react";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import FlowCurve from "@/components/music/FlowCurve";
+import type { FlowMode } from "@/lib/hooks/useMusicPlayback";
 
 const sliderClass = "min-h-11 w-full cursor-pointer accent-[#D4AF37] disabled:cursor-default disabled:opacity-40";
 const helpClass = "text-xs leading-relaxed text-white/65";
+const modes: { value: FlowMode; label: string; description: string }[] = [
+  { value: "off", label: "Off", description: "Uses standard track changes." },
+  { value: "gapless", label: "Gapless", description: "Buffers the next track ahead of time so it can start when the current one ends." },
+  { value: "crossfade", label: "Crossfade", description: "Starts the next track early and blends the two tracks together." },
+];
 
 export default function PlaybackTools() {
   const player = useMusicPlayer();
   const helpId = useId();
-  const enabled = player.flowEnabled;
+  const crossfade = player.flowMode === "crossfade";
   const unavailable = !player.flowSupported;
 
   return (
     <section className="space-y-3 text-white">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-2xl font-semibold tracking-tight">Flow</h2>
-        <button type="button" aria-pressed={enabled} aria-label="Enable Flow" aria-describedby={`${helpId}-toggle`}
-          onClick={player.toggleFlow} disabled={unavailable}
-          className={`min-h-11 min-w-14 rounded-full border px-3 text-xs font-semibold disabled:opacity-50 ${enabled ? "border-[#D4AF37]/45 bg-[#D4AF37]/15 text-[#F3C969]" : "border-white/15 bg-white/5 text-white/75"}`}>
-          {enabled ? "On" : "Off"}
-        </button>
-      </div>
-      <p id={`${helpId}-toggle`} className={helpClass}>
-        {unavailable ? "This browser doesn’t support crossfade volume control."
-          : "Turn automatic crossfade on or off. When on, the next song starts before the current one ends."}
-      </p>
-      <FlowCurve seconds={player.flowSeconds} strength={enabled ? player.flowStrength : 0} />
-      {enabled && player.upNext.length === 0 && player.repeatMode !== "all" && (
+      <h2 className="text-2xl font-semibold tracking-tight">Flow</h2>
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-sm font-medium">Transition style</legend>
+        {modes.map(({ value, label, description }) => (
+          <label key={value} className="flex min-h-11 items-center gap-3 rounded-xl border border-white/10 px-3 py-2 has-[:checked]:border-[#D4AF37]/45 has-[:checked]:bg-[#D4AF37]/10 has-[:disabled]:opacity-60">
+            <input type="radio" name={`${helpId}-mode`} value={value} checked={player.flowMode === value}
+              onChange={() => player.selectFlowMode(value)} disabled={value === "crossfade" && unavailable}
+              aria-describedby={`${helpId}-${value}`} className="size-4 shrink-0 accent-[#D4AF37]" />
+            <span>
+              <span className="block text-sm font-medium">{label}</span>
+              <span id={`${helpId}-${value}`} className={helpClass}>
+                {value === "crossfade" && unavailable ? "Crossfade volume control is unavailable in this browser." : description}
+              </span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {player.flowMode !== "off" && player.upNext.length === 0 && player.repeatMode !== "all" && (
         <p className={helpClass}>Play an album or playlist to try a transition between tracks.</p>
       )}
-      <fieldset disabled={!enabled || unavailable} className="space-y-3 divide-y divide-white/10 pt-1">
+      {crossfade && <FlowCurve seconds={player.flowSeconds} strength={player.flowStrength} />}
+      {crossfade && <fieldset className="space-y-3 divide-y divide-white/10 pt-1">
         <legend className="sr-only">Flow settings</legend>
         <div>
           <label className="block text-sm">
@@ -47,7 +58,7 @@ export default function PlaybackTools() {
           </label>
           <p id={`${helpId}-strength`} className={helpClass}>Higher values bring the next track in sooner during the overlap. Lower values keep the current track louder for longer. At 0%, tracks play in sequence.</p>
         </div>
-      </fieldset>
+      </fieldset>}
     </section>
   );
 }

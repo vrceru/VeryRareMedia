@@ -4,7 +4,7 @@ import { getLyrics } from "@/lib/lyrics/genius";
 import { getLrclibLyrics } from "@/lib/lyrics/lrclib";
 import { getLibraryLyrics } from "@/lib/jellyfin/client";
 import { lookupMetadata } from "@/lib/lyrics/cleanTitle";
-import { estimateSyncedLines } from "@/lib/lyrics/estimateSync";
+import { estimateSyncedLines, type LyricsResponse } from "@/lib/lyrics/estimateSync";
 import { logServerError } from "@/lib/logger";
 
 export async function GET(request: NextRequest) {
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
       return null;
     });
     if (timed?.synced) {
-      return NextResponse.json({ synced: timed.synced, precision: "synced" });
+      return NextResponse.json<LyricsResponse>({ synced: timed.synced, precision: "synced" });
     }
 
     const trackId = request.nextUrl.searchParams.get("trackId");
@@ -46,12 +46,13 @@ export async function GET(request: NextRequest) {
 
     }
     if (libraryLyrics) return NextResponse.json(libraryLyrics);
+    if (timed?.instrumental) return NextResponse.json<LyricsResponse>({ instrumental: true });
     const plain = timed?.plain ?? (await getLyrics(title, artist))?.lyrics;
     if (!plain) {
       if (lookupFailed) return NextResponse.json({ error: "Lyrics service unavailable." }, { status: 502 });
       return NextResponse.json({ error: "No lyrics found for this track." }, { status: 404 });
     }
-    return NextResponse.json({
+    return NextResponse.json<LyricsResponse>({
       synced: estimateSyncedLines(plain, duration),
       precision: "estimated",
     });

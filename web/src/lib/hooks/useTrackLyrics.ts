@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { SyncedLine } from "@/lib/lyrics/estimateSync";
+import type { LyricsResponse, SyncedLine } from "@/lib/lyrics/estimateSync";
 
 type LyricsState =
-  | { status: "loading" | "not-found" | "error" }
+  | { status: "loading" | "not-found" | "instrumental" | "error" }
   | { status: "ready"; lines: SyncedLine[]; synced: boolean };
 
 export function useTrackLyrics(trackId: string, title: string, artist: string, trackDuration?: string, album?: string): LyricsState {
@@ -30,7 +30,8 @@ export function useTrackLyrics(trackId: string, title: string, artist: string, t
       if (response.status === 404) return update({ status: "not-found" });
       if (!response.ok) return update({ status: "error" });
 
-      const data = (await response.json()) as { synced: SyncedLine[]; precision: "synced" | "estimated" };
+      const data = (await response.json()) as LyricsResponse;
+      if ("instrumental" in data) return update({ status: "instrumental" });
       if (data.synced.length === 0) return update({ status: "not-found" });
       update({ status: "ready", lines: data.synced, synced: data.precision === "synced" });
     }

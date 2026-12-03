@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { reportPlaybackEvent, type PlaybackSource } from "@/lib/playback";
 import { FLAT_STUDIO_EQ, isStudioStream } from "@/lib/audio/studio";
 import { StudioProcessor } from "@/lib/audio/studioProcessor";
-import { claimCrossfadeDeck, mixCrossfadeDeck, resetCrossfadeDeck, setDeckLevel, useCrossfadeDeck, type CrossfadeDeck } from "@/lib/hooks/useCrossfadeDeck";
+import { claimCrossfadeDeck, mixCrossfadeDeck, resetCrossfadeDeck, setDeckLevel, startPreparedTrack, useCrossfadeDeck, type CrossfadeDeck } from "@/lib/hooks/useCrossfadeDeck";
 import {
   emptyMusicQueue,
   removeUpcomingMusic,
@@ -15,6 +15,7 @@ import {
 } from "@/lib/musicQueue";
 
 export type RepeatMode = "off" | "all" | "one";
+export type FlowMode = "off" | "gapless" | "crossfade";
 
 export interface PlayerTrack {
   id: string;
@@ -52,7 +53,7 @@ export function useMusicPlayback(sinkId?: string) {
   const [studioToneStatus, setStudioToneStatus] = useState<"off" | "ready" | "unavailable">("off");
   const [studioLocalSource, setStudioLocalSource] = useState(false);
   const studioProcessor = useRef<StudioProcessor | null>(null);
-  const [flowEnabled, setFlowEnabled] = useState(false);
+  const [flowMode, setFlowMode] = useState<FlowMode>("off");
   const [flowSupported, setFlowSupported] = useState(true);
   const [flowSeconds, setFlowSeconds] = useState(3);
   const [flowStrength, setFlowStrength] = useState(100);
@@ -93,17 +94,17 @@ export function useMusicPlayback(sinkId?: string) {
     if (value > 0) setIsMuted(false);
   }
 
-  function toggleFlow() {
-    if (flowEnabled) {
-      setFlowEnabled(false);
-      resetCrossfadeDeck(crossfadeDeck.current);
-      return;
+  function selectFlowMode(mode: FlowMode) {
+    if (mode === flowMode) return;
+    if (mode === "crossfade") {
+      const probe = new Audio();
+      probe.volume = 0.5;
+      const supported = probe.volume === 0.5;
+      setFlowSupported(supported);
+      if (!supported) return;
     }
-    const probe = new Audio();
-    probe.volume = 0.5;
-    const canFade = probe.volume === 0.5;
-    setFlowSupported(canFade);
-    setFlowEnabled(canFade);
+    resetCrossfadeDeck(crossfadeDeck.current);
+    setFlowMode(mode);
   }
 
   const { tracks, order, index: queueIndex, selection, shuffle } = state;
@@ -111,8 +112,9 @@ export function useMusicPlayback(sinkId?: string) {
   const currentTrack = queue[queueIndex] ?? null;
   const upNext = order.slice(queueIndex + 1).map((entry) => ({ entry, track: tracks[entry] }));
   const nextIndex = queueIndex + 1 < queue.length ? queueIndex + 1 : repeatMode === "all" ? 0 : -1;
-  const canCrossfade = flowEnabled && flowStrength > 0 && repeatMode !== "one" && !!currentTrack;
-  const crossfadeDeck = useCrossfadeDeck(canCrossfade ? queue[nextIndex]?.id : undefined, order[nextIndex], selection, sinkId);
+  const canPrepareTransition = flowMode !== "off" && repeatMode !== "one" && !!currentTrack;
+  const canCrossfade = canPrepareTransition && flowMode === "crossfade" && flowStrength > 0;
+  const crossfadeDeck = useCrossfadeDeck(canPrepareTransition ? queue[nextIndex]?.id : undefined, order[nextIndex], selection, sinkId);
   const playbackRate = studioEnabled ? studioRate : 1;
   const shouldPreservePitch = !studioEnabled || preservePitch;
   const studioUsesTone = studioEnabled && studioToneStatus === "ready" && (studioBass > 0 || studioWidth > 0 || studioGains.some(Boolean));
@@ -284,7 +286,16 @@ export function useMusicPlayback(sinkId?: string) {
       play();
     } else if (nextIndex >= 0) {
       const next = queue[nextIndex];
-      const deck = canCrossfade && next ? claimCrossfadeDeck(crossfadeDeck.current, order[nextIndex], next.id) : null;
+      const outgoing = audioRef.current;
+      const entry = order[nextIndex];
+      const deck = canPrepareTransition && next && outgoing &&
+        (!outgoing.remote || outgoing.remote.state === "disconnected") &&
+        !new URLSearchParams(window.location.search).has("party")
+        ? (canCrossfade ? claimCrossfadeDeck(crossfadeDeck.current, entry, next.id) : null) ??
+          startPreparedTrack(crossfadeDeck.current, outgoing, entry, next.id, {
+            rate: playbackRate, volume: volume / 100, muted: isMuted, preservePitch: shouldPreservePitch,
+          })
+        : null;
       if (deck) {
         // Give the existing incoming element to the player. Its stream and
         // clock keep running across the queue change.
@@ -470,8 +481,20 @@ export function useMusicPlayback(sinkId?: string) {
       sourceAttached.current = true;
       onLoadedMetadata();
       setCurrentTime(audio.currentTime);
-      if (playRequested.current) onPlaying();
-      else audio.pause();
+      if (!playRequested.current) {
+        audio.pause();
+      } else if (reuseDeck.start) {
+        void reuseDeck.start.then((playing) => {
+          if (signal.aborted || !playRequested.current) return;
+          if (playing) {
+            if (!started) onPlaying();
+          } else {
+            fail("Couldn't start audio. Press play to try again.", false);
+          }
+        });
+      } else {
+        onPlaying();
+      }
     } else {
       void attach(audio, trackId).catch(() => fail("Couldn't reach the media server."));
     }
@@ -526,9 +549,9 @@ export function useMusicPlayback(sinkId?: string) {
     studioToneStatus,
     studioLocalSource,
     setStudioOutput,
-    flowEnabled,
+    flowMode,
     flowSupported,
-    toggleFlow,
+    selectFlowMode,
     flowSeconds,
     setFlowSeconds,
     flowStrength,

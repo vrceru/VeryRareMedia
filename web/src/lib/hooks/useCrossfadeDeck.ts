@@ -16,9 +16,11 @@ export interface CrossfadeDeck {
   window: number;
   dispose: () => void;
   onFatal?: () => void;
+  start?: Promise<boolean>;
 }
 
 type MixSettings = { seconds: number; rate: number; strength: number; volume: number; muted: boolean; preservePitch: boolean };
+type PlaybackSettings = Pick<MixSettings, "rate" | "volume" | "muted" | "preservePitch">;
 
 export function setDeckLevel(audio: HTMLAudioElement, level: number, muted: boolean) {
   if (audio.volume !== level) audio.volume = level;
@@ -37,6 +39,27 @@ export function claimCrossfadeDeck(deck: CrossfadeDeck | null, entry: number, tr
   if (!deck || deck.promoted || deck.phase !== "mixing" || deck.entry !== entry || deck.trackId !== trackId ||
       deck.audio.paused || deck.audio.ended || deck.audio.readyState < 3) return null;
   deck.promoted = true;
+  return deck;
+}
+
+export function startPreparedTrack(
+  deck: CrossfadeDeck | null,
+  outgoing: HTMLAudioElement,
+  entry: number,
+  trackId: string,
+  settings: PlaybackSettings,
+): CrossfadeDeck | null {
+  if (!outgoing.ended || (outgoing.remote && outgoing.remote.state !== "disconnected") ||
+      !deck || deck.promoted || deck.phase !== "ready" || deck.entry !== entry ||
+      deck.trackId !== trackId || !deck.audio.paused || deck.audio.ended ||
+      deck.audio.readyState < 3 || outgoing.sinkId !== deck.audio.sinkId) return null;
+  const incoming = deck.audio;
+  incoming.defaultPlaybackRate = settings.rate;
+  incoming.playbackRate = settings.rate;
+  incoming.preservesPitch = settings.preservePitch;
+  setDeckLevel(incoming, settings.volume, settings.muted);
+  deck.promoted = true;
+  deck.start = incoming.play().then(() => true, () => false);
   return deck;
 }
 

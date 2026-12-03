@@ -1,4 +1,5 @@
 import { cleanTitle } from "./cleanTitle";
+import { readWordSyncedLyrics } from "./lyricsfile";
 import type { SyncedLine } from "@/lib/lyrics/estimateSync";
 
 const LRCLIB_BASE = "https://lrclib.net/api";
@@ -10,11 +11,15 @@ interface LrclibTrack {
   duration: number;
   syncedLyrics: string | null;
   plainLyrics: string | null;
+  instrumental?: boolean;
+  hasWordSync?: boolean;
+  lyricsfile?: string | null;
 }
 
 export interface LrclibResult {
   synced: SyncedLine[] | null;
   plain: string | null;
+  instrumental?: true;
 }
 
 async function fetchWithTimeout(url: string): Promise<Response> {
@@ -44,7 +49,10 @@ function parseLrc(lrc: string): SyncedLine[] {
 }
 
 function toResult(track: LrclibTrack): LrclibResult {
-  const synced = track.syncedLyrics ? parseLrc(track.syncedLyrics) : [];
+  const wordSynced = track.hasWordSync && typeof track.lyricsfile === "string"
+    ? readWordSyncedLyrics(track.lyricsfile)
+    : null;
+  const synced = wordSynced ?? (track.syncedLyrics ? parseLrc(track.syncedLyrics) : []);
   return {
     synced: synced.some((line) => line.text) ? synced : null,
     plain: track.plainLyrics?.trim() || null,
@@ -67,7 +75,12 @@ async function getExact(
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("LRCLIB returned HTTP " + response.status);
 
-  return toResult((await response.json()) as LrclibTrack);
+  const track = (await response.json()) as LrclibTrack;
+  const result = toResult(track);
+  if (isInstrumentalRecording(track, title, artistName, durationSeconds) && !result.synced && !result.plain) {
+    return { ...result, instrumental: true };
+  }
+  return result;
 }
 
 function normalize(value: string): string {
@@ -77,6 +90,13 @@ function normalize(value: string): string {
 
 function leadArtist(name: string) {
   return name.split(/\s+(?:feat(?:uring)?\.?|ft\.?)\s+|\s*;\s*/iu)[0].trim();
+}
+
+function isInstrumentalRecording(track: LrclibTrack, title: string, artist: string, duration: number): boolean {
+  return track.instrumental === true && !!artist &&
+    normalize(track.trackName) === normalize(title) &&
+    normalize(track.artistName) === normalize(artist) &&
+    Math.abs(track.duration - duration) <= 2;
 }
 
 async function search(title: string, artistName: string, duration?: number, broad = false): Promise<LrclibResult | null> {
@@ -97,12 +117,16 @@ async function search(title: string, artistName: string, duration?: number, broa
   const recordings = matches.filter((track) =>
     duration === undefined || Math.abs(track.duration - duration) <= 3
   ).map(toResult);
-  const timed = recordings.find((match) => match.synced);
+  const timed = recordings.find((match) => match.synced?.some((line) => line.words)) ??
+    recordings.find((match) => match.synced);
   if (timed) return timed;
   // Another release can supply the words, but its timestamps may drift.
   const plain = recordings.find((match) => match.plain)?.plain ??
     matches.find((track) => track.plainLyrics?.trim())?.plainLyrics?.trim();
-  return plain ? { plain, synced: null } : null;
+  if (plain) return { plain, synced: null };
+  return duration !== undefined && matches.some((track) => isInstrumentalRecording(track, title, artistName, duration))
+    ? { plain: null, synced: null, instrumental: true }
+    : null;
 }
 
 export async function getLrclibLyrics(
@@ -113,7 +137,7 @@ export async function getLrclibLyrics(
   const exact = durationSeconds
     ? await getExact(title, artistName, durationSeconds, album)
     : null;
-  if (exact?.synced) return exact;
+  if (exact?.synced || exact?.instrumental) return exact;
 
   if (exact?.plain) return await search(title, artistName, durationSeconds).catch(() => null) ?? exact;
   return await search(title, artistName, durationSeconds) ??

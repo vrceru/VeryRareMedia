@@ -1,7 +1,19 @@
+export interface TimedWord {
+  time: number;
+  end?: number;
+  text: string;
+}
+
 export interface SyncedLine {
   time: number;
   text: string;
+  words?: TimedWord[];
 }
+
+export type LyricsResponse = { instrumental: true } | {
+  synced: SyncedLine[];
+  precision: "synced" | "estimated";
+};
 
 // Genius lyrics lack per-line timing. This spreads the lines evenly across the
 // track's duration so the scrolling display still works for every song —

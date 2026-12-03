@@ -73,6 +73,10 @@ export default function LyricsPanel({ track, currentTime, onSeek }: LyricsPanelP
       return <EmptyState title="No lyrics found for this track" />;
     }
 
+    if (state.status === "instrumental") {
+      return <EmptyState title="Instrumental track" />;
+    }
+
     if (state.status !== "ready") {
       return <EmptyState title="Couldn't load lyrics" subtitle="Try again in a moment" />;
     }
@@ -118,7 +122,14 @@ export default function LyricsPanel({ track, currentTime, onSeek }: LyricsPanelP
                 ${isActive ? "scale-105 text-white" : "text-white/30 hover:text-white/60 max-sm:text-white/45"}
               `}
             >
-              {line.text}
+              {isActive && line.words
+                ? line.words.map((word, wordIndex) => {
+                    const end = word.end ?? line.words?.[wordIndex + 1]?.time;
+                    const active = word.time <= currentTime && (end === undefined || currentTime < end);
+                    const color = active ? "text-[#F3C969]" : currentTime < word.time ? "text-white/50" : "text-white";
+                    return <span key={wordIndex} className={`transition-colors motion-reduce:transition-none ${color}`}>{word.text}</span>;
+                  })
+                : line.text}
             </button>
           );
         })}
