@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
+import CurrentTrackLikeButton from "@/components/music/CurrentTrackLikeButton";
 import TrackArt from "@/components/music/TrackArt";
 import { CloseIcon, MiniPlayerIcon, PauseIcon, PlayIcon, SkipNextIcon, SkipPreviousIcon } from "@/components/music/icons";
 
@@ -58,6 +59,7 @@ export default function MiniPlayerPipContent({ onClose }: { onClose: () => void 
       </div>
 
       <div className="absolute right-2 top-2 flex items-center gap-1">
+        <CurrentTrackLikeButton className="size-7" iconClassName="size-4" />
         <button
           onClick={() => setCollapsed((current) => !current)}
           aria-label={collapsed ? "Expand" : "Minimize"}

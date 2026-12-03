@@ -7,6 +7,7 @@ import { formatTimecode } from "@/lib/playback";
 import { lookupMetadata } from "@/lib/lyrics/cleanTitle";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import ListenPartyLauncher from "@/components/music/ListenPartyLauncher";
+import CurrentTrackLikeButton from "@/components/music/CurrentTrackLikeButton";
 import ProgressBar from "@/components/music/ProgressBar";
 import TrackArt from "@/components/music/TrackArt";
 import QueueTrackRow from "@/components/music/QueueTrackRow";
@@ -18,10 +19,8 @@ import StudioPanel from "@/components/music/StudioPanel";
 import SpectrumPanel from "@/components/music/SpectrumPanel";
 import SpectrumCanvas from "@/components/music/SpectrumCanvas";
 import { useSpectrumPreferences } from "@/lib/hooks/useSpectrumPreferences";
-import { useTrackFavorite } from "@/components/music/useTrackFavorite";
 import {
   ChevronDownIcon,
-  HeartIcon,
   LyricsIcon,
   PauseIcon,
   PlayIcon,
@@ -81,7 +80,6 @@ export default function NowPlayingView() {
     setNowPlayingPanel,
     spectrumRoom,
   } = useMusicPlayer();
-  const { favorite, toggling, toggle } = useTrackFavorite(currentTrack?.id ?? "", currentTrack?.isFavorite);
   const spectrum = useSpectrumPreferences(spectrumRoom);
 
   useEffect(() => {
@@ -115,7 +113,6 @@ export default function NowPlayingView() {
   const mobileTrack = lookupMetadata(currentTrack.title, currentTrack.artistName ?? "");
   const lyricsOpen = nowPlayingPanel === "lyrics";
   const studioOpen = nowPlayingPanel === "studio";
-  const hasMobileDock = lyricsOpen || studioOpen;
   const mobileMode = lyricsOpen ? "lyrics" : nowPlayingPanel ? "queue" : "artwork";
   const transportControls = (
     <>
@@ -209,9 +206,15 @@ export default function NowPlayingView() {
     </div>
   );
   const mobileDock = (
-    <div className="shrink-0 space-y-1 border-t border-white/15 bg-black/10 px-4 pt-2 pb-2 sm:hidden">
+    <div className="hidden w-full max-w-[460px] space-y-0.5 px-2 hud:col-start-1 hud:row-start-2 hud:block player-landscape:col-start-2 player-landscape:row-start-1 player-landscape:self-center">
       <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(currentTime, duration || 1)} disabled={duration <= 0} aria-label="Seek in track" aria-valuetext={formatTimecode(currentTime)} onChange={(event) => seekTo(event.currentTarget.valueAsNumber)} className="block h-6 w-full accent-[#F3C969]" />
       {timeLabels}
+      {!lyricsOpen && (
+        <div className="text-center">
+          <p className="truncate text-sm font-semibold text-white">{mobileTrack.title}</p>
+          <p className={`truncate text-xs ${playbackError ? "text-red-300" : "text-white/65"}`}>{playbackError ?? mobileTrack.artist}</p>
+        </div>
+      )}
       <div className="mx-auto grid max-w-[330px] grid-cols-5 place-items-center [&>button:not(:nth-child(3))]:grid [&>button:not(:nth-child(3))]:size-11 [&>button:not(:nth-child(3))]:place-items-center">
         {transportControls}
       </div>
@@ -230,7 +233,8 @@ export default function NowPlayingView() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.25 }}
-          className="fixed inset-0 z-[65] flex flex-col bg-black"
+          data-player-overlay=""
+          className="fixed inset-0 z-[65] flex flex-col overflow-hidden overscroll-none bg-black"
         >
           <div
             style={{ backgroundImage: heroBackdropFor(currentTrack.albumId ?? currentTrack.id) }}
@@ -244,15 +248,15 @@ export default function NowPlayingView() {
             </div>
           )}
 
-          <div className="relative flex shrink-0 items-center justify-between px-6 py-5 sm:px-10 max-sm:pt-[max(1rem,env(safe-area-inset-top))]">
+          <div className="relative grid shrink-0 grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center px-6 py-5 sm:px-10 hud:py-0 hud:pt-[env(safe-area-inset-top)] hud:pr-[max(0.75rem,env(safe-area-inset-right))] hud:pl-[max(0.75rem,env(safe-area-inset-left))]">
             <button
               onClick={collapsePlayer}
               aria-label="Collapse player"
               title="Collapse player"
               className="
                 flex
-                h-9
-                w-9
+                h-11
+                w-11
                 items-center
                 justify-center
                 rounded-full
@@ -265,28 +269,29 @@ export default function NowPlayingView() {
               <ChevronDownIcon className="h-6 w-6" />
             </button>
 
-            <span className="min-w-0 truncate text-xs font-medium uppercase tracking-wide text-white/40 max-sm:mx-3 max-sm:text-white/70">
-              <span className="max-sm:hidden">{currentTrack.albumTitle ? "Playing from Album" : "Now Playing"}</span>
-              <span className="sm:hidden">{currentTrack.albumTitle || "Now Playing"}</span>
+            <span className="min-w-0 truncate text-center text-xs font-medium uppercase tracking-wide text-white/60">
+              {currentTrack.albumTitle || "Now Playing"}
             </span>
 
-            <div className="h-9 w-9 hud:hidden" />
-            <ListenPartyLauncher
-              playerButton
-              onNavigate={collapsePlayer}
-              hudTriggerClassName="hidden size-11 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hud:flex"
-            />
+            <div className="flex justify-end">
+              <CurrentTrackLikeButton className={lyricsOpen ? "size-11 hud:hidden" : "size-11"} />
+              <ListenPartyLauncher
+                playerButton
+                onNavigate={collapsePlayer}
+                hudTriggerClassName="hidden size-11 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hud:flex"
+              />
+            </div>
           </div>
 
-          <div className={`relative flex min-h-0 flex-1 items-center justify-center gap-10 overflow-hidden px-6 pb-10 sm:px-12 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)] max-sm:[align-content:safe_center] max-sm:justify-items-center max-sm:gap-3 max-sm:py-3 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:overflow-y-auto max-sm:[--player-stage:min(39dvh,calc(100dvw-3rem),340px)] ${hasMobileDock ? "max-sm:px-2 max-sm:grid-rows-[minmax(21rem,1fr)_auto]" : ""}`}>
-            <div className="flex w-full max-w-md flex-col items-center gap-7 max-sm:contents">
+          <div className="relative flex min-h-0 flex-1 items-center justify-center gap-10 overflow-hidden px-6 pb-10 sm:px-12 hud:grid hud:grid-cols-[minmax(0,1fr)] hud:grid-rows-[minmax(0,1fr)_auto_auto] hud:justify-items-center hud:gap-1.5 hud:pt-1 hud:pr-[max(0.75rem,env(safe-area-inset-right))] hud:pb-[max(0.5rem,env(safe-area-inset-bottom))] hud:pl-[max(0.75rem,env(safe-area-inset-left))] player-landscape:grid-cols-2 player-landscape:grid-rows-[minmax(0,1fr)_auto] player-landscape:gap-x-4">
+            <div className="flex w-full max-w-md flex-col items-center gap-7 hud:contents">
               <TrackArt
                 albumId={currentTrack.albumId}
                 title={currentTrack.title}
-                className={`aspect-square w-full max-w-[340px] text-6xl shadow-[0_30px_80px_rgba(0,0,0,0.6)] max-sm:col-start-1 max-sm:row-start-1 max-sm:w-[var(--player-stage)] max-sm:rounded-2xl max-sm:border-white/20 max-sm:shadow-[0_12px_52px_#000b] max-sm:transition-opacity max-sm:duration-250 motion-reduce:transition-none ${hasMobileDock ? "max-sm:hidden" : nowPlayingPanel ? "max-sm:pointer-events-none max-sm:opacity-0" : "max-sm:opacity-100"}`}
+                className={`aspect-square w-full max-w-[340px] text-6xl shadow-[0_30px_80px_rgba(0,0,0,0.6)] hud:col-start-1 hud:row-start-1 hud:h-full hud:min-h-0 hud:w-auto hud:max-h-[340px] hud:max-w-full hud:rounded-2xl hud:border-white/20 hud:self-center player-landscape:row-span-2 ${nowPlayingPanel ? "hud:hidden" : ""}`}
               />
 
-              <div className={`w-full text-center max-sm:col-start-1 max-sm:row-start-3 ${hasMobileDock ? "max-sm:hidden" : ""}`}>
+              <div className="w-full text-center hud:hidden">
                 <p className="truncate text-2xl font-semibold text-white max-sm:line-clamp-2 max-sm:text-xl max-sm:wrap-break-word max-sm:whitespace-normal">
                   <span className="sm:hidden">{mobileTrack.title}</span>
                   <span className="max-sm:hidden">{currentTrack.title}</span>
@@ -300,28 +305,28 @@ export default function NowPlayingView() {
                 )}
               </div>
 
-              <div className={`w-full max-sm:col-start-1 max-sm:row-start-2 ${hasMobileDock ? "max-sm:hidden" : ""}`}>
+              <div className="w-full hud:hidden">
                 <ProgressBar progress={progressPercent} className="h-1.5" onSeek={(percent) => seekTo((percent / 100) * duration)} />
                 <div className="mt-1">{timeLabels}</div>
               </div>
 
-              <div className={`flex items-center justify-center gap-7 max-sm:col-start-1 max-sm:row-start-4 max-sm:grid max-sm:w-full max-sm:max-w-[330px] max-sm:grid-cols-5 max-sm:place-items-center max-sm:gap-0 max-sm:[&>button:not(:nth-child(3))]:grid max-sm:[&>button:not(:nth-child(3))]:size-11 max-sm:[&>button:not(:nth-child(3))]:place-items-center ${hasMobileDock ? "max-sm:hidden" : ""}`}>
+              <div className="flex items-center justify-center gap-7 hud:hidden">
                 {transportControls}
               </div>
 
-              {!hasMobileDock && <div className="col-start-1 row-start-5 w-full max-w-[340px] sm:hidden">{volumeControls}</div>}
+              {mobileDock}
 
-              <div role="group" aria-label="Player views" className={`flex items-center gap-6 max-sm:col-start-1 max-sm:grid max-sm:w-full max-sm:grid-cols-5 max-sm:gap-0.5 max-sm:rounded-2xl max-sm:border max-sm:border-white/15 max-sm:bg-white/8 max-sm:p-1 max-sm:backdrop-blur-lg ${hasMobileDock ? "max-sm:row-start-2 max-sm:max-w-[460px]" : "max-sm:row-start-6 max-sm:max-w-[420px]"}`}>
+              <div role="group" aria-label="Player views" className="flex items-center gap-6 hud:col-start-1 hud:row-start-3 hud:grid hud:w-full hud:max-w-[460px] hud:grid-cols-5 hud:gap-0.5 hud:rounded-2xl hud:border hud:border-white/15 hud:bg-white/8 hud:p-0.5 hud:backdrop-blur-lg player-landscape:col-start-2 player-landscape:row-start-2">
                 {playerViews.map(({ panel, label, Icon, mobileOnly }) => (
                   <button
                     key={panel}
                     type="button"
                     onClick={() => setNowPlayingPanel(nowPlayingPanel === panel ? null : panel)}
                     aria-pressed={nowPlayingPanel === panel}
-                    className={`flex min-w-0 items-center gap-2 rounded-xl text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-[#F3C969] max-sm:min-h-12 max-sm:flex-col max-sm:justify-center max-sm:gap-1 max-sm:text-[10px] ${mobileOnly ? "sm:hidden" : ""} ${nowPlayingPanel === panel ? "text-[#F3C969] max-sm:bg-[#D4AF37]/15" : "text-white/70 hover:text-white"}`}
+                    className={`min-w-0 items-center gap-2 rounded-xl text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-[#F3C969] hud:min-h-11 hud:flex-col hud:justify-center hud:gap-0.5 hud:text-[10px] ${mobileOnly ? "hidden hud:flex" : "flex"} ${nowPlayingPanel === panel ? "text-[#F3C969] hud:bg-[#D4AF37]/15" : "text-white/70 hover:text-white"}`}
                   >
                     <Icon className="size-4 shrink-0" />
-                    {panel === "upNext" ? <><span className="sm:hidden">Queue</span><span className="max-sm:hidden">Up Next</span></> : label}
+                    {panel === "upNext" ? <><span className="hidden hud:inline">Queue</span><span className="hud:hidden">Up Next</span></> : label}
                   </button>
                 ))}
               </div>
@@ -334,12 +339,12 @@ export default function NowPlayingView() {
                   animate={{ opacity: 1, x: 0, width: 360 }}
                   exit={{ opacity: 0, x: 24, width: 0 }}
                   transition={{ duration: 0.25, ease: "easeOut" }}
-                  className={`max-sm:col-start-1 max-sm:row-start-1 max-sm:z-10 max-sm:w-full! max-sm:transform-none! h-full max-h-[560px] shrink-0 overflow-hidden ${lyricsOpen ? "max-sm:min-h-0 max-sm:max-h-none max-sm:max-w-[460px] max-sm:self-stretch max-sm:rounded-3xl max-sm:border max-sm:border-white/30 max-sm:bg-black/12 max-sm:shadow-[0_20px_50px_#0006] max-sm:backdrop-blur-[3px] sm:[mask-image:linear-gradient(to_bottom,transparent,black_6%,black_94%,transparent)]" : studioOpen ? "rounded-2xl border border-white/15 bg-[#191716]/95 max-sm:min-h-0 max-sm:max-h-none max-sm:max-w-[460px] max-sm:self-stretch max-sm:rounded-3xl" : "rounded-2xl border border-white/10 bg-black/60 backdrop-blur-2xl max-sm:h-[clamp(12rem,52dvh,34rem)] max-sm:border-white/15 max-sm:bg-black/35 max-sm:backdrop-blur-md"}`}
+                  className={`h-full min-h-0 max-h-[560px] shrink-0 overflow-hidden hud:col-start-1 hud:row-start-1 hud:w-full! hud:max-h-none hud:max-w-[460px] hud:self-stretch hud:rounded-3xl hud:transform-none! player-landscape:row-span-2 ${lyricsOpen ? "hud:border hud:border-white/30 hud:bg-black/12 hud:shadow-[0_20px_50px_#0006] hud:backdrop-blur-[3px]" : studioOpen ? "rounded-2xl border border-white/15 bg-[#191716]/95" : "rounded-2xl border border-white/15 bg-black/35 backdrop-blur-md"}`}
                 >
-                  <motion.div layoutScroll className={`h-full w-[360px] max-sm:w-full ${hasMobileDock ? "overflow-hidden max-sm:flex max-sm:flex-col" : "scrollbar-gold overflow-y-auto p-5 max-sm:overscroll-contain max-sm:p-4"}`}>
+                  <motion.div layoutScroll className={`h-full min-h-0 w-[360px] hud:w-full ${lyricsOpen ? "flex flex-col overflow-hidden" : "scrollbar-gold overflow-y-auto overscroll-contain p-5 hud:p-4"}`}>
                     {nowPlayingPanel === "upNext" && (
                       <>
-                        <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/9 p-2.5 sm:hidden">
+                        <div className="mb-3 hidden items-center gap-3 rounded-xl bg-white/9 p-2.5 hud:flex">
                           <TrackArt albumId={currentTrack.albumId} title={mobileTrack.title} className="size-12 shrink-0 text-xs" />
                           <div className="min-w-0">
                             <p className="text-[10px] font-semibold tracking-widest text-[#F3C969] uppercase">Now Playing</p>
@@ -382,30 +387,20 @@ export default function NowPlayingView() {
 
                     {lyricsOpen && (
                       <>
-                        <div className="flex shrink-0 items-center gap-3 px-4 pt-4 pb-2 sm:hidden">
+                        <div className="hidden shrink-0 items-center gap-3 px-4 pt-3 pb-1 hud:flex">
                           <TrackArt albumId={currentTrack.albumId} title={mobileTrack.title} className="size-11 shrink-0 text-xs" />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-white">{mobileTrack.title}</p>
                             <p className={`truncate text-xs ${playbackError ? "text-red-300" : "text-white/70"}`}>{playbackError ?? mobileTrack.artist}</p>
                           </div>
-                          <button type="button" onClick={toggle} disabled={toggling} aria-label="Favorite track" aria-pressed={favorite} className={`grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 ${favorite ? "text-[#F3C969]" : "text-white/80"}`}>
-                            <HeartIcon className="size-5" filled={favorite} />
-                          </button>
+                          <CurrentTrackLikeButton />
                         </div>
-                        <div className="h-full min-h-0 max-sm:h-auto max-sm:flex-1 max-sm:[mask-image:linear-gradient(to_bottom,transparent,black_8%,black_92%,transparent)]">
+                        <div className="min-h-0 flex-1 [mask-image:linear-gradient(to_bottom,transparent,black_8%,black_92%,transparent)]">
                           <LyricsPanel track={currentTrack} currentTime={currentTime} onSeek={seekTo} />
                         </div>
-                        {mobileDock}
                       </>
                     )}
-                    {studioOpen && (
-                      <>
-                        <div className="scrollbar-gold h-full overflow-y-auto p-5 max-sm:h-auto max-sm:min-h-0 max-sm:flex-1 max-sm:overscroll-contain max-sm:p-4">
-                          <StudioPanel />
-                        </div>
-                        {mobileDock}
-                      </>
-                    )}
+                    {studioOpen && <StudioPanel />}
                     {nowPlayingPanel === "flow" && <PlaybackTools />}
                   </motion.div>
                 </motion.div>

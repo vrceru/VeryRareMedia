@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
+import CurrentTrackLikeButton from "@/components/music/CurrentTrackLikeButton";
 import { CloseIcon, PauseIcon, PlayIcon, SkipNextIcon, SkipPreviousIcon } from "@/components/music/icons";
 import SpectrumCanvas from "@/components/music/SpectrumCanvas";
 import SpectrumSettingsSheet from "@/components/music/SpectrumSettingsSheet";
@@ -51,7 +52,8 @@ export default function SpectrumPanel({ preferences, onExit }: { preferences: Pr
     <motion.div key="spectrum" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       transition={{ duration: reduce || preferences.settings.reducedMotion ? 0 : 0.28 }}
       onPointerMove={revealing} onPointerDown={revealing}
-      className="fixed inset-0 z-[65] overflow-hidden bg-[#080710] text-white">
+      data-player-overlay=""
+      className="fixed inset-0 z-[65] overflow-hidden overscroll-none bg-[#080710] text-white">
       {coverId && (
         <div aria-hidden="true" className="pointer-events-none absolute -inset-6 scale-110 bg-cover bg-center opacity-45 blur-2xl"
           style={{ backgroundImage: `url(/api/jellyfin/image/${encodeURIComponent(coverId)})` }} />
@@ -61,9 +63,12 @@ export default function SpectrumPanel({ preferences, onExit }: { preferences: Pr
         className={`pointer-events-none absolute inset-0 transition-opacity duration-300 motion-reduce:transition-none ${showControls ? "opacity-100" : "opacity-0"}`}>
         <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-3 bg-linear-to-b from-black/55 to-transparent px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-6">
           <button type="button" onClick={onExit} aria-label="Back to player" className={`pointer-events-auto ${controlClass}`}><CloseIcon className="size-5" /></button>
-          <button ref={settingsButton} type="button" onClick={() => setSettingsOpen(true)} aria-label="Spectrum settings" className={`pointer-events-auto ${controlClass} ${process.env.NODE_ENV === "development" ? "mr-12" : ""}`}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-7 2v4" /></svg>
-          </button>
+          <div className="pointer-events-auto flex items-center gap-2">
+            <CurrentTrackLikeButton className={controlClass} />
+            <button ref={settingsButton} type="button" onClick={() => setSettingsOpen(true)} aria-label="Spectrum settings" className={`${controlClass} ${process.env.NODE_ENV === "development" ? "mr-12" : ""}`}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-7 2v4" /></svg>
+            </button>
+          </div>
         </div>
         <div className="absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex justify-center px-4">
           <div className="pointer-events-auto w-full max-w-[390px] rounded-3xl border border-white/15 bg-black/38 px-4 py-2.5 backdrop-blur-xl">

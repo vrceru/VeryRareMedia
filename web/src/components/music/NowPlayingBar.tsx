@@ -7,14 +7,13 @@ import { formatTimecode } from "@/lib/playback";
 import { lookupMetadata } from "@/lib/lyrics/cleanTitle";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import hud from "@/components/media/browse/MobileHud.module.css";
-import { useTrackFavorite } from "@/components/music/useTrackFavorite";
+import CurrentTrackLikeButton from "@/components/music/CurrentTrackLikeButton";
 import ProgressBar from "@/components/music/ProgressBar";
 import TrackArt from "@/components/music/TrackArt";
 import MiniPlayerPipContent from "@/components/music/MiniPlayerPipContent";
 import ConnectMenu from "@/components/music/ConnectMenu";
 import {
   FullscreenIcon,
-  HeartIcon,
   LyricsIcon,
   MiniPlayerIcon,
   PauseIcon,
@@ -120,10 +119,6 @@ export default function NowPlayingBar() {
     setNowPlayingPanel,
     pausePlayback,
   } = useMusicPlayer();
-  const { favorite: liked, toggle: toggleLiked } = useTrackFavorite(
-    currentTrack?.id ?? "",
-    currentTrack?.isFavorite
-  );
 
   const [pipWindow, setPipWindow] = useState<Window | null>(null);
   const returningToMainRef = useRef(false);
@@ -196,7 +191,7 @@ export default function NowPlayingBar() {
   const phoneBar = !isExpanded && (
     <section
       aria-label="Mini-player"
-      className={`${hud.mini} ${hud.glass} z-[55] hidden grid-cols-[3rem_minmax(0,1fr)_3rem] items-center gap-2 overflow-hidden rounded-[1.35rem] px-2 py-1.5 hud:grid`}
+      className={`${hud.mini} ${hud.glass} z-[55] hidden grid-cols-[3rem_minmax(0,1fr)_2.75rem_3rem] items-center gap-1 overflow-hidden rounded-[1.35rem] px-2 py-1.5 hud:grid`}
     >
       <button
         type="button"
@@ -219,6 +214,7 @@ export default function NowPlayingBar() {
           {playbackError ?? (mobileTrack.artist || "Unknown Artist")}
         </span>
       </button>
+      <CurrentTrackLikeButton />
       <button type="button" onClick={togglePlayPause} aria-label={isPlaying ? "Pause" : "Play"} className="grid size-12 place-items-center rounded-full bg-white text-black focus-visible:outline-2 focus-visible:outline-[#D4AF37]">
         {isPlaying ? <PauseIcon className="size-5" /> : <PlayIcon className="ml-0.5 size-5" />}
       </button>
@@ -269,6 +265,7 @@ export default function NowPlayingBar() {
             <p className="truncate text-xs text-white/50">Playing in Mini Player</p>
           </div>
 
+          <CurrentTrackLikeButton className="size-9" />
           <button
             onClick={() => setCompactBar(false)}
             title="Show main player"
@@ -311,10 +308,10 @@ export default function NowPlayingBar() {
           right-4
           z-50
           flex
-          w-72
+          w-80
           touch-none
           items-center
-          gap-3
+          gap-2
           rounded-xl
           border
           border-white/10
@@ -336,6 +333,7 @@ export default function NowPlayingBar() {
           <p className="truncate text-xs text-white/50">{currentTrack.artistName ?? "Unknown Artist"}</p>
         </div>
 
+        <CurrentTrackLikeButton className="size-8" iconClassName="size-4" />
         <button
           onClick={skipPrev}
           aria-label="Previous track"
@@ -432,15 +430,7 @@ export default function NowPlayingBar() {
             </div>
           </button>
 
-          <button
-            onClick={toggleLiked}
-            aria-label={liked ? "Remove from Liked Songs" : "Save to Liked Songs"}
-            title={liked ? "Remove from Liked Songs" : "Save to Liked Songs"}
-            aria-pressed={liked}
-            className={`hidden shrink-0 transition sm:block ${liked ? "text-[#D4AF37]" : "text-white/40 hover:text-white"}`}
-          >
-            <HeartIcon className="h-4 w-4" filled={liked} />
-          </button>
+          <CurrentTrackLikeButton className="size-9" iconClassName="size-4" />
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col items-center gap-2 max-sm:flex-none">

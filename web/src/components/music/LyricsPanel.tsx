@@ -59,7 +59,7 @@ export default function LyricsPanel({ track, currentTime, onSeek }: LyricsPanelP
   }, [activeIndex, track.id]);
 
   return (
-    <div ref={scrollRef} className="scrollbar-gold h-full overflow-y-auto p-5 max-sm:overscroll-contain max-sm:p-3 max-sm:[container-type:size]">
+    <div ref={scrollRef} className="scrollbar-gold h-full overflow-y-auto overscroll-contain p-5 hud:p-3 hud:[container-type:size]">
       {renderLyrics()}
     </div>
   );
@@ -90,7 +90,7 @@ export default function LyricsPanel({ track, currentTime, onSeek }: LyricsPanelP
     }
 
     return (
-      <div className="space-y-1 py-24 max-sm:py-[max(0px,calc(50cqh_-_1.5rem))]">
+      <div className="space-y-1 py-24 hud:py-[max(0px,calc(50cqh_-_1.5rem))]">
         {state.lines.map((line, index) => {
           if (!line.text) return null;
           const isActive = index === activeIndex;

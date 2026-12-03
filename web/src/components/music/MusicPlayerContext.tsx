@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useMusicPlayback, type PlayerTrack, type RepeatMode } from "@/lib/hooks/useMusicPlayback";
 import type { SharedSpectrum } from "@/lib/audio/spectrum";
+import { useTrackFavorite } from "@/components/music/useTrackFavorite";
 
 export type { PlayerTrack, RepeatMode } from "@/lib/hooks/useMusicPlayback";
 export type NowPlayingPanel = "upNext" | "lyrics" | "studio" | "flow" | "spectrum" | null;
@@ -32,6 +33,7 @@ interface MusicPlayerContextValue extends AudioControls {
   spectrumRoom: SpectrumRoom | null;
   setSpectrumRoom: (room: SpectrumRoom | null) => void;
   currentTrack: PlayerTrack | null;
+  currentTrackFavorite: ReturnType<typeof useTrackFavorite>;
   queue: PlayerTrack[];
   queueIndex: number;
   upNext: { entry: number; track: PlayerTrack }[];
@@ -55,6 +57,7 @@ interface MusicPlayerContextValue extends AudioControls {
   playUpcoming: (offset: number) => void;
   syncQueue: (tracks: PlayerTrack[], startIndex?: number) => void;
   playQueue: (tracks: PlayerTrack[], startIndex?: number) => void;
+  playShuffledQueue: (tracks: PlayerTrack[]) => void;
   togglePlayPause: () => void;
   skipNext: () => void;
   skipPrev: () => void;
@@ -89,6 +92,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const [activeOutputDeviceId, setActiveOutputDeviceId] = useState<string | null>(null);
   const playback = useMusicPlayback(activeOutputDeviceId ?? undefined);
   const { audioRef, audioElementVersion } = playback;
+  const currentTrackFavorite = useTrackFavorite(playback.currentTrack?.id ?? "", playback.currentTrack?.isFavorite);
 
   const [isExpanded, setIsExpanded] = useState(false);
   const [spectrumRoom, setSpectrumRoom] = useState<SpectrumRoom | null>(null);
@@ -181,6 +185,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     <MusicPlayerContext.Provider
       value={{
         ...playback,
+        currentTrackFavorite,
         spectrumRoom,
         setSpectrumRoom,
         isExpanded,

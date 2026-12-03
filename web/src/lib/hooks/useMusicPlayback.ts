@@ -207,6 +207,14 @@ export function useMusicPlayback(sinkId?: string) {
     setState((previous) => startMusicQueue(previous, next, index, seed));
   }
 
+  function playShuffledQueue(next: PlayerTrack[]) {
+    if (next.length === 0) return;
+    beginSelection();
+    const first = Math.floor(Math.random() * next.length);
+    const seed = Math.floor(Math.random() * 2 ** 32);
+    setState((previous) => startMusicQueue({ ...previous, shuffle: true }, next, first, seed));
+  }
+
   function syncQueue(next: PlayerTrack[], index = 0) {
     if (next.length === 0) return;
     if (queueIndex === index && queue.length === next.length &&
@@ -578,6 +586,7 @@ export function useMusicPlayback(sinkId?: string) {
     setVolume,
     toggleMute: () => setIsMuted((muted) => !muted),
     playQueue,
+    playShuffledQueue,
     syncQueue,
     playTrack,
     isCurrentQueueTrack,

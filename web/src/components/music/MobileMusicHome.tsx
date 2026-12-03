@@ -7,7 +7,8 @@ import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import MobileMusicHud from "@/components/music/MobileMusicHud";
 import RealArtistCard from "@/components/music/RealArtistCard";
 import TrackArt from "@/components/music/TrackArt";
-import { PauseIcon, PlayIcon } from "@/components/music/icons";
+import { PauseIcon, PlayIcon, ShuffleIcon } from "@/components/music/icons";
+import { useShuffleLikedTracks } from "@/lib/hooks/useShuffleLikedTracks";
 
 interface MobileMusicHomeProps {
   recentTracks: RealTrack[];
@@ -30,7 +31,8 @@ const genreColors = [
 ] as const;
 
 export default function MobileMusicHome({ recentTracks, followedArtists, libraryArtists, genres, releases, releaseSort, loading, unavailable }: MobileMusicHomeProps) {
-  const { currentTrack, isPlaying, playTrack, togglePlayPause } = useMusicPlayer();
+  const { currentTrack, isPlaying, playTrack, playShuffledQueue, togglePlayPause } = useMusicPlayer();
+  const { status: likedStatus, shuffleLiked } = useShuffleLikedTracks(playShuffledQueue);
   const releaseLabel = releaseSort === "new" ? "New Releases" : "Recently Added";
   const hasFollowedArtists = followedArtists.length > 0;
   const artistShelf = hasFollowedArtists ? followedArtists : libraryArtists;
@@ -39,6 +41,13 @@ export default function MobileMusicHome({ recentTracks, followedArtists, library
     <div className="hidden space-y-6 pb-5 hud:block">
       <div className="space-y-3">
         <h1 className="font-sans text-4xl leading-none font-semibold tracking-[-0.06em]">Music</h1>
+        <button type="button" onClick={() => void shuffleLiked()} disabled={likedStatus === "loading"}
+          className="flex min-h-11 w-fit items-center gap-2 rounded-full border border-[#F3C969]/35 bg-[#F3C969]/12 px-4 text-sm font-semibold text-[#F3C969] transition hover:bg-[#F3C969]/20 focus-visible:outline-2 focus-visible:outline-[#F3C969] disabled:opacity-65">
+          <ShuffleIcon className="size-4" />
+          {likedStatus === "loading" ? "Loading liked songs…" : "Shuffle Liked Songs"}
+        </button>
+        {likedStatus === "empty" && <p role="status" className="text-sm text-white/70">Like a song to shuffle your favorites.</p>}
+        {likedStatus === "error" && <p role="status" className="text-sm text-red-200">Liked songs couldn’t load. Try again.</p>}
         <MobileMusicHud />
       </div>
 
