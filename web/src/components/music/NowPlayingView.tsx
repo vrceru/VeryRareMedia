@@ -46,7 +46,7 @@ function SpectrumIcon({ className }: { className: string }) {
 
 const playerViews = [
   { panel: "lyrics", label: "Lyrics", Icon: LyricsIcon, mobileOnly: false },
-  { panel: "studio", label: "Studio", Icon: StudioIcon, mobileOnly: true },
+  { panel: "studio", label: "Studio", Icon: StudioIcon, mobileOnly: false },
   { panel: "flow", label: "Flow", Icon: FlowIcon, mobileOnly: true },
   { panel: "spectrum", label: "Spectrum", Icon: SpectrumIcon, mobileOnly: false },
   { panel: "upNext", label: "Queue", Icon: QueueIcon, mobileOnly: false },

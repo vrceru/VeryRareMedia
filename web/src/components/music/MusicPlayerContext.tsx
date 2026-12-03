@@ -23,11 +23,13 @@ type AudioControls = Pick<ReturnType<typeof useMusicPlayback>,
   | "preservePitch" | "setPreservePitch"
   | "studioGains" | "setStudioGains" | "studioBass" | "setStudioBass"
   | "studioWidth" | "setStudioWidth" | "studioToneStatus" | "studioLocalSource"
+  | "studioLoop" | "changeStudioLoop"
   | "flowEnabled" | "flowSupported" | "toggleFlow" | "flowSeconds" | "setFlowSeconds"
   | "flowStrength" | "setFlowStrength"
 >;
 
 interface MusicPlayerContextValue extends AudioControls {
+  accountId: string;
   audioRef: RefObject<HTMLAudioElement | null>;
   audioElementVersion: number;
   spectrumRoom: SpectrumRoom | null;
@@ -88,7 +90,7 @@ interface MusicPlayerContextValue extends AudioControls {
 
 const MusicPlayerContext = createContext<MusicPlayerContextValue | null>(null);
 
-export function MusicPlayerProvider({ children }: { children: ReactNode }) {
+export function MusicPlayerProvider({ accountId, children }: { accountId: string; children: ReactNode }) {
   const [activeOutputDeviceId, setActiveOutputDeviceId] = useState<string | null>(null);
   const playback = useMusicPlayback(activeOutputDeviceId ?? undefined);
   const { audioRef, audioElementVersion } = playback;
@@ -185,6 +187,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     <MusicPlayerContext.Provider
       value={{
         ...playback,
+        accountId,
         currentTrackFavorite,
         spectrumRoom,
         setSpectrumRoom,

@@ -3,6 +3,7 @@
 import { useId, type CSSProperties } from "react";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import { FLAT_STUDIO_EQ, STUDIO_EQ_PRESETS, STUDIO_FREQUENCIES } from "@/lib/audio/studio";
+import StudioTrackCreator from "@/components/music/StudioTrackCreator";
 import styles from "./StudioPanel.module.css";
 
 const tempoPresets = [
@@ -73,6 +74,7 @@ export default function StudioPanel() {
     player.setStudioWidth(0);
     player.setStudioRate(1);
     player.setPreservePitch(true);
+    player.changeStudioLoop(null);
   }
 
   return (
@@ -146,7 +148,8 @@ export default function StudioPanel() {
         <p id={`${id}-pitch`} className={helpClass}>Keeps vocals and instruments at their original pitch when you change speed.</p>
       </fieldset>
       <button type="button" onClick={reset} aria-describedby={`${id}-reset`} className="min-h-11 w-full rounded-full border border-white/25 text-sm font-semibold">Reset to original sound</button>
-      <p id={`${id}-reset`} className={helpClass}>Clears EQ, bass and stereo widening, returns speed to 1×, and turns Preserve pitch back on.</p>
+      <p id={`${id}-reset`} className={helpClass}>Clears EQ, bass, stereo widening, and the active loop. Returns speed to 1× and turns Preserve pitch back on.</p>
+      {player.currentTrack && <StudioTrackCreator key={player.currentTrack.id} trackId={player.currentTrack.id} />}
     </section>
   );
 }

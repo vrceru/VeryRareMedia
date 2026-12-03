@@ -1,20 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { cleanTitle, lookupMetadata } from "@/lib/lyrics/cleanTitle";
 import type { RealAlbum, RealArtist, RealTrack } from "@/lib/jellyfin/musicMappers";
 import { useMusicPlayer } from "@/components/music/MusicPlayerContext";
 import MobileMusicHud from "@/components/music/MobileMusicHud";
 import RealArtistCard from "@/components/music/RealArtistCard";
+import RediscoverShelf from "@/components/music/RediscoverShelf";
 import TrackArt from "@/components/music/TrackArt";
 import { PauseIcon, PlayIcon, ShuffleIcon } from "@/components/music/icons";
 import { useShuffleLikedTracks } from "@/lib/hooks/useShuffleLikedTracks";
 
 interface MobileMusicHomeProps {
   recentTracks: RealTrack[];
+  rediscoverTracks: RealTrack[];
   followedArtists: RealArtist[];
   libraryArtists: RealArtist[];
   genres: { id: string; name: string }[];
+  featuredPlaylist: ReactNode;
   releases: RealAlbum[];
   releaseSort: "new" | "added";
   loading: boolean;
@@ -30,7 +34,7 @@ const genreColors = [
   "bg-[#36331A] text-[#F1DA8C]",
 ] as const;
 
-export default function MobileMusicHome({ recentTracks, followedArtists, libraryArtists, genres, releases, releaseSort, loading, unavailable }: MobileMusicHomeProps) {
+export default function MobileMusicHome({ recentTracks, rediscoverTracks, followedArtists, libraryArtists, genres, featuredPlaylist, releases, releaseSort, loading, unavailable }: MobileMusicHomeProps) {
   const { currentTrack, isPlaying, playTrack, playShuffledQueue, togglePlayPause } = useMusicPlayer();
   const { status: likedStatus, shuffleLiked } = useShuffleLikedTracks(playShuffledQueue);
   const releaseLabel = releaseSort === "new" ? "New Releases" : "Recently Added";
@@ -81,6 +85,8 @@ export default function MobileMusicHome({ recentTracks, followedArtists, library
         </section>
       )}
 
+      <RediscoverShelf tracks={rediscoverTracks} />
+
       {artistShelf.length > 0 && (
         <section aria-labelledby="mobile-artists">
           <div className="mb-3 flex items-center justify-between gap-3">
@@ -122,7 +128,7 @@ export default function MobileMusicHome({ recentTracks, followedArtists, library
       {genres.length > 0 && (
         <section aria-labelledby="mobile-genres">
           <div className="mb-2 flex items-center justify-between gap-3">
-            <h2 id="mobile-genres" className="text-xl font-semibold tracking-tight">Explore by Genre</h2>
+            <h2 id="mobile-genres" className="text-xl font-semibold tracking-tight">Browse Genres</h2>
             <Link href="/home/music/browse/genres" className="inline-flex min-h-11 shrink-0 items-center rounded text-sm text-[#D4AF37] focus-visible:outline-2">
               View all <span aria-hidden className="ml-1">→</span>
             </Link>
@@ -140,6 +146,8 @@ export default function MobileMusicHome({ recentTracks, followedArtists, library
           </ul>
         </section>
       )}
+
+      {featuredPlaylist}
 
       {releases.length === 0 && recentTracks.length === 0 && artistShelf.length === 0 && genres.length === 0 && (
         <p role="status" className="py-10 text-sm text-white/65">

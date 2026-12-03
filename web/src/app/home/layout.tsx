@@ -29,6 +29,7 @@ export default async function BrowseLayout({ children }: { children: ReactNode }
 
   return (
     <BrowseLayoutClient
+      accountId={session.jellyfinUserId}
       libraries={libraries}
       username={session.jellyfinUsername}
       isAdmin={session.isAdmin}

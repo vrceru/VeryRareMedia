@@ -18,6 +18,7 @@ import MobileBrowseDock from "@/components/media/browse/MobileBrowseDock";
 import hud from "@/components/media/browse/MobileHud.module.css";
 
 interface BrowseChromeProps {
+  accountId: string;
   profile: ReactNode;
   username: string;
   isAdmin: boolean;
@@ -97,7 +98,7 @@ function BrowseChrome({ children, libraries, profile, username, isAdmin }: Brows
 
 export default function BrowseLayoutClient(props: BrowseChromeProps) {
   return (
-    <MusicPlayerProvider>
+    <MusicPlayerProvider accountId={props.accountId}>
       <BrowseSearchProvider>
         <MediaModalProvider>
           <BrowseChrome {...props} />

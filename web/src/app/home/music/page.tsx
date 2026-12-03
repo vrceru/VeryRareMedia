@@ -11,6 +11,9 @@ import RecentTrackCard from "@/components/music/RecentTrackCard";
 import LinkTile from "@/components/music/LinkTile";
 import ComingSoonTile from "@/components/music/ComingSoonTile";
 import MobileMusicHome from "@/components/music/MobileMusicHome";
+import RediscoverShelf from "@/components/music/RediscoverShelf";
+import HottestPlaylist from "@/components/music/HottestPlaylist";
+import { useHottestPlaylist } from "@/lib/hooks/useHottestPlaylist";
 import { useMusicResource } from "@/lib/hooks/useMusicResource";
 import { distinctArtistNames } from "@/lib/musicBrowse";
 import { useFollowedArtists } from "@/components/music/useFollowedArtists";
@@ -23,13 +26,18 @@ interface RealGenre {
 
 export default function MusicHomePage() {
   const { artists: followedArtists } = useFollowedArtists();
+  const hottest = useHottestPlaylist();
 
   const added = useMusicResource<{ albums: RealAlbum[] }>("/api/jellyfin/music/albums");
   const releases = useMusicResource<{ albums: RealAlbum[] }>("/api/jellyfin/music/albums?sort=new");
   const history = useMusicResource<{ tracks: RealTrack[] }>("/api/jellyfin/music/recently-played");
+  const olderHistory = useMusicResource<{ tracks: RealTrack[] }>("/api/jellyfin/music/recently-played?view=rediscover");
   const recentlyAdded = added.status === "ready" ? added.data.albums : [];
   const newReleases = releases.status === "ready" ? releases.data.albums : [];
   const recentTracks = history.status === "ready" ? history.data.tracks : [];
+  const rediscoverTracks = olderHistory.status === "ready"
+    ? olderHistory.data.tracks.filter((track) => !recentTracks.some((recent) => recent.id === track.id))
+    : [];
   const [popularAlbums, setPopularAlbums] = useState<RealAlbum[]>([]);
   const [artists, setArtists] = useState<RealArtist[]>([]);
   const [genres, setGenres] = useState<RealGenre[]>([]);
@@ -62,9 +70,11 @@ export default function MusicHomePage() {
     <>
       <MobileMusicHome
         recentTracks={recentTracks}
+        rediscoverTracks={rediscoverTracks}
         followedArtists={followedArtists}
         libraryArtists={distinctArtistNames(artists)}
         genres={genres}
+        featuredPlaylist={<HottestPlaylist {...hottest} />}
         releases={newReleases.length ? newReleases : recentlyAdded}
         releaseSort={newReleases.length ? "new" : "added"}
         loading={[added.status, releases.status, history.status].includes("loading")}
@@ -102,6 +112,8 @@ export default function MusicHomePage() {
           ))}
         </Row>
       )}
+
+      {rediscoverTracks.length > 0 && <div className="mb-8"><RediscoverShelf tracks={rediscoverTracks} /></div>}
 
       {newReleases.length > 0 && (
         <Row title="New Releases" viewAllHref="/home/music/browse/albums?sort=new" itemWidthClassName="w-[180px]">
@@ -152,6 +164,8 @@ export default function MusicHomePage() {
           </div>
         </section>
       )}
+
+      <div className="mb-12"><HottestPlaylist {...hottest} /></div>
 
       <section className="mb-12">
         <h2 className="mb-4 text-2xl font-semibold tracking-tight">Coming Soon</h2>

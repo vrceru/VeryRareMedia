@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { reportPlaybackEvent, type PlaybackSource } from "@/lib/playback";
 import { FLAT_STUDIO_EQ, isStudioStream } from "@/lib/audio/studio";
+import { validStudioLoop, type StudioLoopRange } from "@/lib/audio/studioRecipe";
 import { StudioProcessor } from "@/lib/audio/studioProcessor";
 import { claimCrossfadeDeck, mixCrossfadeDeck, resetCrossfadeDeck, setDeckLevel, startPreparedTrack, useCrossfadeDeck, type CrossfadeDeck } from "@/lib/hooks/useCrossfadeDeck";
 import {
@@ -51,6 +52,7 @@ export function useMusicPlayback(sinkId?: string) {
   const [studioWidth, setStudioWidth] = useState(0);
   const [studioToneStatus, setStudioToneStatus] = useState<"off" | "ready" | "unavailable">("off");
   const [studioLocalSource, setStudioLocalSource] = useState(false);
+  const [loopSelection, setLoopSelection] = useState<{ selection: number; range: StudioLoopRange } | null>(null);
   const studioProcessor = useRef<StudioProcessor | null>(null);
   const [flowEnabled, setFlowEnabled] = useState(false);
   const [flowUsesWebAudio, setFlowUsesWebAudio] = useState(false);
@@ -129,7 +131,8 @@ export function useMusicPlayback(sinkId?: string) {
   const upNext = order.slice(queueIndex + 1).map((entry) => ({ entry, track: tracks[entry] }));
   const nextIndex = queueIndex + 1 < queue.length ? queueIndex + 1 : repeatMode === "all" ? 0 : -1;
   const canPrepareNext = repeatMode !== "one" && !!currentTrack;
-  const canCrossfade = canPrepareNext && flowEnabled && flowStrength > 0;
+  const studioLoop = loopSelection?.selection === selection ? loopSelection.range : null;
+  const canCrossfade = canPrepareNext && flowEnabled && flowStrength > 0 && !studioLoop;
   const crossfadeDeck = useCrossfadeDeck(canPrepareNext ? queue[nextIndex]?.id : undefined, order[nextIndex], selection, sinkId);
   const playbackRate = studioEnabled ? studioRate : 1;
   const shouldPreservePitch = !studioEnabled || preservePitch;
@@ -171,18 +174,19 @@ export function useMusicPlayback(sinkId?: string) {
     const audio = audioRef.current;
     if (!audio) return;
     if (!audio.ended) applyAudioSettings(audio);
-    if (!canCrossfade || !isPlaying) return;
+    if ((!canCrossfade && !studioLoop) || !isPlaying) return;
 
     let frame: number;
     const tick = () => {
       if (sourceAttached.current && !audio.ended) {
-        applyAudioSettings(audio);
+        if (canCrossfade) applyAudioSettings(audio);
+        if (studioLoop) enforceStudioLoop(audio);
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [volume, isMuted, playbackRate, shouldPreservePitch, canCrossfade, flowUsesWebAudio, flowSeconds, flowStrength, isPlaying, selection, sinkId, studioUsesTone, audioElementVersion]);
+  }, [volume, isMuted, playbackRate, shouldPreservePitch, canCrossfade, flowUsesWebAudio, flowSeconds, flowStrength, isPlaying, selection, sinkId, studioUsesTone, audioElementVersion, studioLoop]);
 
   const [displayedSelection, setDisplayedSelection] = useState(selection);
   if (displayedSelection !== selection) {
@@ -293,6 +297,28 @@ export function useMusicPlayback(sinkId?: string) {
     setState((previous) => selectMusicQueueIndex(previous, index));
   }
 
+  function changeStudioLoop(range: StudioLoopRange | null): boolean {
+    if (!range) {
+      setLoopSelection(null);
+      return true;
+    }
+    const audio = audioRef.current;
+    if (!audio || !sourceAttached.current || !validStudioLoop(range, audio.duration) ||
+        new URLSearchParams(window.location.search).has("party")) return false;
+
+    setLoopSelection({ selection, range });
+    seekTo(range.start);
+    return true;
+  }
+
+  const enforceStudioLoop = useEffectEvent((audio: HTMLAudioElement) => {
+    if (studioLoop && !audio.paused && !audio.seeking && audio.currentTime >= studioLoop.end &&
+        !new URLSearchParams(window.location.search).has("party")) {
+      audio.currentTime = studioLoop.start;
+      setCurrentTime(studioLoop.start);
+    }
+  });
+
   function skipNext() {
     selectIndex(nextIndex);
   }
@@ -307,7 +333,10 @@ export function useMusicPlayback(sinkId?: string) {
   }
 
   const onEnded = useEffectEvent(() => {
-    if (repeatMode === "one") {
+    if (studioLoop && !new URLSearchParams(window.location.search).has("party")) {
+      seekTo(studioLoop.start);
+      play();
+    } else if (repeatMode === "one") {
       seekTo(0);
       play();
     } else if (nextIndex >= 0) {
@@ -451,6 +480,7 @@ export function useMusicPlayback(sinkId?: string) {
     function onTimeUpdate() {
       if (audio && sourceAttached.current) {
         if (!audio.ended) applyAudioSettings(audio);
+        enforceStudioLoop(audio);
         setCurrentTime(audio.currentTime);
       }
     }
@@ -575,6 +605,8 @@ export function useMusicPlayback(sinkId?: string) {
     setStudioWidth,
     studioToneStatus,
     studioLocalSource,
+    studioLoop,
+    changeStudioLoop,
     setStudioOutput,
     flowEnabled,
     flowSupported,
