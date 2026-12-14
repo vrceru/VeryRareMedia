@@ -1,0 +1,49 @@
+name: Build unsigned VRM for iPhone
+on:
+  push:
+    branches: [codex/ios-free-build]
+    paths:
+      - native/ios/**
+      - .github/workflows/ios-free.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: native/ios
+      - name: Compile for physical iPhones without signing
+        working-directory: native/ios
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          plutil -lint Info.plist VRM.xcodeproj/project.pbxproj
+          xcodebuild -project VRM.xcodeproj -target VRM -configuration Release -sdk iphoneos \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/products" OBJROOT="$RUNNER_TEMP/objects" build
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$RUNNER_TEMP/products/VRM.app" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          test -x Payload/VRM.app/VRM
+          test -s Payload/VRM.app/Playback.js
+          test ! -e Payload/VRM.app/embedded.mobileprovision
+          lipo -verify_arch arm64 Payload/VRM.app/VRM
+          zip -qry VRM.ipa Payload
+          unzip -tq VRM.ipa
+          shasum -a 256 VRM.ipa | tee VRM.ipa.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: VRM-iPhone-unsigned
+          path: |
+            ${{ runner.temp }}/VRM.ipa
+            ${{ runner.temp }}/VRM.ipa.sha256
+          retention-days: 7
+          if-no-files-found: error
