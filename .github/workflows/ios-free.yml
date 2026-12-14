@@ -35,7 +35,7 @@ jobs:
           test -x Payload/VRM.app/VRM
           test -s Payload/VRM.app/Playback.js
           test ! -e Payload/VRM.app/embedded.mobileprovision
-          lipo -verify_arch arm64 Payload/VRM.app/VRM
+          lipo Payload/VRM.app/VRM -verify_arch arm64
           zip -qry VRM.ipa Payload
           unzip -tq VRM.ipa
           shasum -a 256 VRM.ipa | tee VRM.ipa.sha256
