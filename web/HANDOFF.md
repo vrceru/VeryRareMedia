@@ -13,7 +13,7 @@ Self-hosted "premium streaming" front-end for a real Jellyfin server, built with
   - `SESSION_SECRET` — random hex, already generated, fine as-is for dev.
   - `COOKIE_SECURE=false` — leave false for local http dev; must become `true` once this is ever served over HTTPS.
 - Run: `npm run dev` (Turbopack). Build: `npm run build` (do this after every change — it's the fastest signal something's wrong; TypeScript errors are cheap to catch here vs. discovering at runtime).
-- **Test account**: Jellyfin user `test` / password `test12345` exists on the real server, created by the user specifically for this work. Use it for live verification — see "Verification pattern" below.
+- **Test account**: The test login is kept out of this repository. Ask the owner (k) for it, and never write it here. Use it for live verification — see "Verification pattern" below.
 
 ### Sandboxing lesson (don't re-learn this the hard way)
 
@@ -27,7 +27,7 @@ Don't rely on the embedded Browser pane alone for auth-gated flows — cookies/s
 rm -f /tmp/lj.txt
 curl -s -c /tmp/lj.txt -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"test","password":"test12345"}'
+  -d '{"username":"<ask k>","password":"<ask k>"}'
 curl -s -b /tmp/lj.txt http://localhost:3000/home   # should be 200, not a 307 to /signin
 curl -s -b /tmp/lj.txt http://localhost:3000/api/jellyfin/music/albums
 ```
